@@ -1,0 +1,49 @@
+name: patientreplica-dev
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:13306:3306"
+    environment:
+      MYSQL_DATABASE: patient_replica_dev
+      MYSQL_USER: patient_replica_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Generate apps/backend/.env as described in the backend README}
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: ${PR_DEV_ROOT_PASSWORD:?Set a separate local administrator password}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(cat /proc/1/comm)" = mysqld &&
+          MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysql --protocol=socket --user=root
+          --execute="SELECT 1" >/dev/null
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+
+  redis:
+    profiles: ["redis"]
+    image: redis:8.2-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
+    ports:
+      - "127.0.0.1:16379:6379"
+    environment:
+      REDISCLI_AUTH: ${PR_REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        test -n "$$REDISCLI_AUTH" || { echo 'PR_REDIS_PASSWORD is required' >&2; exit 1; }
+        exec /usr/local/bin/docker-entrypoint.sh redis-server --save "" --appendonly no --requirepass "$$REDISCLI_AUTH"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  mysql-data:

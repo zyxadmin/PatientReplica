@@ -1,0 +1,228 @@
+.el-overlay.app-backdrop,
+dialog.app-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+.app-dialog.el-dialog,
+dialog.app-dialog {
+  --modal-muted: #64748b;
+  --modal-icon: #94a3b8;
+  --modal-ink: #334155;
+  --modal-line: #e2e8f0;
+  --modal-divider: #f1f5f9;
+  --accent: linear-gradient(90deg, var(--color-primary), #06b6d4);
+  &.is-success {
+    --accent: linear-gradient(90deg, var(--status-success-dot), #10b981);
+  }
+  &.is-expired {
+    --accent: var(--status-warning-dot);
+  }
+  :root.dark & {
+    --modal-muted: var(--text-muted);
+    --modal-icon: var(--text-muted);
+    --modal-ink: var(--text-body);
+    --modal-line: var(--border-default);
+    --modal-divider: var(--border-subtle);
+  }
+  &::before {
+    content: '';
+    display: block;
+    height: 3px;
+    flex: none;
+    background: var(--accent);
+  }
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  padding: 0;
+  max-width: calc(100vw - 32px);
+  max-height: 85vh;
+  max-height: 85dvh;
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 20px 25px -5px rgb(15 23 42 / 10%),
+    0 8px 10px -6px rgb(15 23 42 / 6%);
+  color: var(--modal-ink);
+  .el-dialog__header,
+  .el-dialog__footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+  }
+  .el-dialog__header {
+    padding: 18px 24px 16px;
+    border-bottom: 1px solid var(--modal-divider);
+    h2 {
+      font-size: 16px;
+      line-height: 28px;
+      white-space: nowrap;
+      margin-right: auto;
+    }
+    .el-dialog__headerbtn {
+      position: static;
+      flex: none;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      .el-dialog__close {
+        color: var(--modal-icon);
+      }
+      &:hover {
+        background: var(--modal-divider);
+        .el-dialog__close {
+          color: var(--modal-ink);
+        }
+      }
+    }
+  }
+  .el-dialog__body {
+    padding: 20px 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    color: var(--modal-ink);
+  }
+  .el-dialog__footer {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    padding: 14px 24px;
+    background: var(--bg-row-hover);
+    border-top: 1px solid var(--modal-divider);
+    .el-button {
+      margin: 0;
+      height: 36px;
+      border-radius: 8px;
+      padding: 0 16px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--modal-ink);
+      background: var(--bg-surface);
+      border: 1px solid var(--modal-line);
+      transition:
+        background 0.15s,
+        border-color 0.15s;
+      &:hover {
+        background: var(--bg-row-hover);
+        border-color: #cbd5e1;
+      }
+      &.el-button--primary {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: var(--text-on-action);
+        &:hover {
+          background: var(--color-primary-hover);
+          border-color: var(--color-primary-hover);
+        }
+      }
+      &.is-disabled {
+        opacity: 0.5;
+      }
+    }
+  }
+  .el-form {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .el-form-item {
+    margin: 0;
+    min-width: 0;
+    .el-form-item__label {
+      margin-bottom: 6px;
+      line-height: 20px;
+      font-size: 14px;
+      color: var(--text-primary);
+    }
+    .el-form-item__error {
+      position: static;
+      color: var(--status-danger-dot);
+      font-size: 12px;
+      line-height: 16px;
+      padding-top: 6px;
+    }
+    .el-input {
+      --el-input-placeholder-color: var(--modal-icon);
+      --el-input-text-color: var(--text-primary);
+      font-size: 14px;
+    }
+    .el-input__wrapper {
+      height: 40px;
+      border-radius: 8px;
+      background: var(--bg-row-hover);
+      padding: 0 12px;
+      box-shadow: inset 0 0 0 1px var(--modal-line);
+      transition:
+        box-shadow 0.15s,
+        background 0.15s;
+      &.is-focus {
+        background: var(--bg-surface);
+        box-shadow:
+          inset 0 0 0 1px var(--color-primary),
+          0 0 0 3px rgb(2 132 199 / 12%);
+      }
+    }
+    .el-input__icon {
+      color: var(--modal-icon);
+      font-size: 16px;
+    }
+    &.is-error .el-input__wrapper {
+      box-shadow:
+        inset 0 0 0 1px var(--status-danger-dot),
+        0 0 0 3px rgb(220 38 38 / 10%);
+    }
+  }
+  [role='alert'] {
+    color: var(--status-danger-dot);
+    font-size: 13px;
+  }
+  @media (max-width: 420px) {
+    .el-dialog__header,
+    .el-dialog__body,
+    .el-dialog__footer {
+      padding-inline: 16px;
+    }
+    .el-dialog__header {
+      gap: 6px;
+    }
+    &.is-success .el-dialog__footer .el-button {
+      width: 100%;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-fade-enter-active,
+  dialog.app-dialog[open],
+  dialog.app-dialog[open]::backdrop {
+    animation: modal-fade 0.18s ease-out;
+  }
+  .app-fade-leave-active {
+    animation: modal-fade 0.14s ease-in reverse;
+  }
+  .app-fade-enter-active .app-dialog,
+  dialog.app-dialog[open] {
+    animation: modal-grow 0.18s ease-out;
+  }
+}
+@keyframes modal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modal-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

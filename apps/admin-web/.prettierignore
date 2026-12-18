@@ -1,0 +1,9 @@
+node_modules
+.cache
+.pnpm-store
+dist
+test-results
+playwright-report
+pnpm-lock.yaml
+src/types/generated
+AGENTS.md

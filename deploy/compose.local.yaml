@@ -1,0 +1,88 @@
+name: patientreplica-local
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment:
+      MYSQL_DATABASE: patient_replica_dev
+      MYSQL_USER: patient_replica_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run start-local.ps1}
+      MYSQL_ROOT_PASSWORD: ${PR_DEV_ROOT_PASSWORD:?Run start-local.ps1}
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - local-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = mysqld && MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysql --protocol=socket --user=root -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 18
+      start_period: 45s
+
+  # Keep plaintext Redis and development-only MySQL key pinning on loopback.
+  redis:
+    image: redis:8.2-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
+    network_mode: service:mysql
+    environment:
+      REDISCLI_AUTH: ${PR_REDIS_PASSWORD:?Run start-local.ps1}
+    command: ["sh", "-ec", "exec /usr/local/bin/docker-entrypoint.sh redis-server --bind 127.0.0.1 --save '' --appendonly no --requirepass \"$$REDISCLI_AUTH\""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  api:
+    build: ../apps/backend
+    pull_policy: never
+    network_mode: service:mysql
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../apps/backend/app:/srv/app:ro
+      - ${PR_LOCAL_KEYS:?Run start-local.ps1}:/run/keys:ro
+    environment:
+      APP_ENV: development
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_DATABASE: patient_replica_dev
+      MYSQL_USER: patient_replica_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_SERVER_PUBLIC_KEY: ${MYSQL_SERVER_PUBLIC_KEY:-}
+      REDIS_URL: redis://:${PR_REDIS_PASSWORD}@127.0.0.1:6379/0
+      CAPTCHA_SECRET: ${CAPTCHA_SECRET:?Run start-local.ps1}
+      RATE_LIMIT_SECRET: ${RATE_LIMIT_SECRET:?Run start-local.ps1}
+      CSRF_SECRET: ${CSRF_SECRET:?Run start-local.ps1}
+      TRUSTED_ORIGINS: '["http://127.0.0.1:5173","http://localhost:5173"]'
+      JWT_ACTIVE_KID: dev
+      JWT_PRIVATE_KEY_PATH: /run/keys/dev.key
+      JWT_PUBLIC_KEYS: '{"dev":"/run/keys/dev.pub"}'
+      JWT_ISSUER: patient-replica-dev
+      JWT_AUDIENCE: patient-replica-admin-dev
+      LOCAL_ADMIN_REQUEST: ${PR_LOCAL_ADMIN_REQUEST:-}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--reload", "--reload-dir", "/srv/app"]
+  operation-log-worker:
+    pull_policy: never
+    network_mode: service:mysql
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ../apps/backend/app:/srv/app:ro
+    environment:
+      APP_ENV: development
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_DATABASE: patient_replica_dev
+      MYSQL_USER: patient_replica_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_SERVER_PUBLIC_KEY: ${MYSQL_SERVER_PUBLIC_KEY:-}
+
+  worker:
+    pull_policy: never
+    volumes:
+      - ../apps/backend/app:/srv/app:ro
+
+volumes:
+  local-mysql:

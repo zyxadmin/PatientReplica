@@ -1,0 +1,117 @@
+import axios from 'axios'
+
+const client = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/',
+  timeout: 10000,
+  allowAbsoluteUrls: false,
+})
+
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status?: number,
+    readonly requestId?: string,
+    readonly retryAfter?: number,
+  ) {
+    super(message)
+    this.name = 'RequestError'
+  }
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function traceId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[\w.-]{1,128}$/.test(value) ? value : undefined
+}
+
+function normalizeFailure(error: unknown): RequestError {
+  if (axios.isCancel(error)) return new RequestError('请求已取消', 'CANCELED')
+  if (!axios.isAxiosError<unknown>(error))
+    return new RequestError('请求失败，请重试', 'REQUEST_FAILED')
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+    return new RequestError('请求超时，请重试', 'TIMEOUT')
+  if (!error.response) return new RequestError('连接失败，请检查网络或服务地址', 'NETWORK_ERROR')
+  const { data, status, headers } = error.response
+  const body = isRecord(data) ? data : undefined
+  const requestId = traceId(body?.request_id) ?? traceId(headers['x-request-id'])
+  const code =
+    typeof body?.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(body.code)
+      ? body.code
+      : 'HTTP_ERROR'
+  const message =
+    status === 401 ? '请重新登录' : status === 403 ? '没有访问权限' : '服务请求失败，请重试'
+  const seconds = Number(headers['retry-after'])
+  return new RequestError(
+    message,
+    code,
+    status,
+    requestId,
+    status === 429 && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined,
+  )
+}
+
+interface Options {
+  method: 'get' | 'post' | 'patch' | 'delete'
+  path: string
+  signal?: AbortSignal
+  csrf?: string
+  idempotencyKey?: string
+  mapFailure?: (error: RequestError, body: unknown) => RequestError
+  body?: unknown
+}
+async function send(options: Options) {
+  const { method, path, body, signal, csrf } = options
+  return client
+    .request<unknown>({
+      url: path,
+      method,
+      signal,
+      data: body,
+      headers: {
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
+    })
+    .catch((error: unknown) => {
+      const failure = normalizeFailure(error)
+      if (options.mapFailure && axios.isAxiosError<unknown>(error) && error.response) {
+        const id = traceId(error.response.headers['x-request-id'])
+        if (!id || id === failure.requestId) throw options.mapFailure(failure, error.response.data)
+      }
+      throw failure
+    })
+}
+
+function invalid(status: number, id?: string) {
+  return new RequestError('服务响应异常，请重试', 'INVALID_RESPONSE', status, id)
+}
+async function json<T>(
+  options: Options,
+  statusCode: 200 | 201 | 202,
+  validate: (body: unknown) => body is T,
+): Promise<T> {
+  const { data, status, headers } = await send(options)
+  const id = traceId(headers['x-request-id'])
+  if (
+    status !== statusCode ||
+    !isRecord(data) ||
+    !traceId(data.request_id) ||
+    (id && id !== data.request_id) ||
+    !validate(data)
+  )
+    throw invalid(status, id)
+  return data
+}
+export const request = {
+  get<T>(path: string, validate: (body: unknown) => body is T, signal?: AbortSignal) {
+    return json({ method: 'get', path, signal }, 200, validate)
+  },
+  json,
+  async empty(options: Options) {
+    const { status, headers } = await send(options)
+    if (status !== 204) throw invalid(status, traceId(headers['x-request-id']))
+  },
+}

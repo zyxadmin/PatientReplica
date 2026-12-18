@@ -1,0 +1,14 @@
+**
+!apps/admin-web/package.json
+!apps/admin-web/pnpm-lock.yaml
+!apps/admin-web/pnpm-workspace.yaml
+!apps/admin-web/index.html
+!apps/admin-web/tsconfig.json
+!apps/admin-web/vite.config.ts
+!apps/admin-web/src/
+!apps/admin-web/src/**
+!apps/admin-web/nginx.conf
+!packages/contracts/admin-api/openapi.json
+**/.env*
+**/*.key
+**/*.pem

@@ -1,0 +1,62 @@
+@use './tokens.css';
+@use './element-plus';
+@use './dialog';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--text-body);
+  font: 400 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+h1 {
+  font-size: 20px;
+}
+h2 {
+  font-size: 16px;
+}
+code {
+  font: 13px/1.5 var(--font-mono);
+}
+.num-tabular,
+code,
+time {
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: var(--color-action);
+}
+a:hover {
+  color: var(--color-action-hover);
+}
+:focus-visible,
+.el-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  padding: var(--card-padding);
+}
+@media (max-width: 991px) {
+  :root {
+    --page-padding: 16px;
+    --card-padding: 16px;
+    --section-gap: 12px;
+  }
+}

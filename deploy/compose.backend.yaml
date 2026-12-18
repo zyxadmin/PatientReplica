@@ -1,0 +1,62 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-alpine@sha256:43337eefeadfb4e41a3ca19fc469f0bc93db4c318438767eea89c427c1bea657
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: backend
+      RABBITMQ_DEFAULT_PASS: ${PR_BROKER_PASSWORD:?Set PR_BROKER_PASSWORD}
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 25s
+
+  worker:
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+    command: ["celery", "-A", "app.workers.celery_app:app", "worker", "-Q", "backend", "--concurrency=2", "--loglevel=INFO"]
+    environment:
+      PR_BROKER_PASSWORD: ${PR_BROKER_PASSWORD:?Set PR_BROKER_PASSWORD}
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:app inspect ping -d celery@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 12s
+      retries: 4
+      start_period: 20s
+
+  operation-log-worker:
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+    command: ["celery", "-A", "app.modules.operation_logs.consumer:app", "worker", "-Q", "operation_logs", "--concurrency=1", "--prefetch-multiplier=1", "--loglevel=INFO"]
+    environment:
+      PR_BROKER_PASSWORD: ${PR_BROKER_PASSWORD:?Set PR_BROKER_PASSWORD}
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:app inspect ping -d celery@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 12s
+      retries: 4
+      start_period: 20s
+
+  api:
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+    environment:
+      PR_BROKER_PASSWORD: ${PR_BROKER_PASSWORD:?Set PR_BROKER_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  broker-data:

@@ -1,0 +1,29 @@
+name: patientreplica-prod
+services:
+  operation-log-worker:
+    environment:
+      APP_ENV: production
+      MYSQL_HOST: ${PR_LOG_MYSQL_HOST:?Set external database hostname}
+      MYSQL_PORT: ${PR_LOG_MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${PR_LOG_MYSQL_DATABASE:?Set management database}
+      MYSQL_USER: ${PR_LOG_MYSQL_USER:?Set log writer account}
+      MYSQL_PASSWORD: ${PR_LOG_MYSQL_PASSWORD:?Set log writer password}
+  api:
+    restart: unless-stopped
+    env_file:
+      - ${PR_API_ENV:?Supply the absolute path to the production API env file}
+    environment:
+      APP_ENV: production
+      PR_TRUSTED_PROXY_IP: ${PR_TRUSTED_PROXY_IP:?Set the single trusted reverse proxy peer IP}
+    command:
+      - python
+      - -c
+      - |
+        import ipaddress, os, uvicorn
+        peer = ipaddress.ip_address(os.environ["PR_TRUSTED_PROXY_IP"])
+        uvicorn.run("app.main:app", host="0.0.0.0", port=8000,
+                    proxy_headers=True, forwarded_allow_ips=str(peer))
+    volumes:
+      - ${PR_KEY_DIR:?Supply the absolute JWT key directory}:/run/keys:ro
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"

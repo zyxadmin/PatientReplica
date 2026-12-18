@@ -1,0 +1,163 @@
+# 管理后端容器运行指南
+
+首次运行完整后台请从[项目快速启动](../README.md#快速启动)开始。根目录 Compose 包含管理前端。需要热更新时可在宿主机启动 Vite，生产环境单独托管构建产物。
+
+| 场景 | 配置入口 | Compose 管理的服务 |
+| --- | --- | --- |
+| 本机快速体验 | [根目录 compose.yaml](../compose.yaml) | Nginx 管理前端、MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker |
+| 本地容器开发 | [start-local.ps1](start-local.ps1) 合并 [compose.backend.yaml](compose.backend.yaml) 和 [compose.local.yaml](compose.local.yaml) | MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker |
+| 本机 Python 开发 | [compose.dev.yaml](compose.dev.yaml)，按[后端说明](../apps/backend/README.md)第 3 节使用 | MySQL，另可通过 `redis` profile 启动 Redis。API 在宿主机运行，日志投递需另备 Broker 和日志 Worker |
+| 生产单机 | [compose.backend.yaml](compose.backend.yaml) 和 [compose.prod.yaml](compose.prod.yaml) | RabbitMQ、API、普通 Worker、操作日志 Worker。MySQL 和 Redis 由外部提供 |
+
+三种本地方式使用不同的数据库卷及凭据。分开开发时容器 API 和本机 Python API 默认都使用 8000 端口。原始数据管理（ODS）尚未提供专用存储挂载和导入 Worker，保持默认关闭。隔离验证的条件见[后端 ODS 说明](../apps/backend/README.md#ods-隔离受理)。
+
+本机开发库通过 `127.0.0.1` 执行 Alembic 迁移时，数据库连接和单次读取的默认超时为 60 秒，避免磁盘繁忙时建表中断。显式设置的 `DB_CONNECT_TIMEOUT` 优先。此调整只用于迁移，API、Worker 和生产环境沿用原设置。
+
+## 根目录一键启动
+
+适用于个人开发机上的 Docker Desktop Linux 引擎。使用本机上下文，避免设置 `DOCKER_HOST`、`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 或 `COMPOSE_PROFILES` 覆盖默认行为。默认项目名为 `patientreplica-quickstart`，同一台机器的多个检出目录会共用这个项目名。请勿与其他副本同时执行启动、停机或迁移。首次构建需访问 Docker Hub、GHCR、PyPI 和 npm。
+
+从项目根目录执行以下命令。
+
+```sh
+docker compose up -d --build
+docker compose ps -a
+```
+
+首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余七个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
+
+在私密终端执行一次以下命令，使用输出的密码、`zyx_admin` 和图形验证码登录。
+
+```sh
+docker compose run --rm --no-deps first-password
+```
+
+密码领取服务只在显式调用时启动。领取前，独立连接核实数据库中已提交的启用账号及其初始密码哈希。密码暂存于项目专属 Docker 卷，领取时先删除再输出。具有 Docker 管理权限的人可读取未领取的密码。请避免共享主机、重定向、终端录制和截图。领取中断可能导致密码无法取回。修改密码或停用账号后不能再用此命令恢复访问。
+
+| 现象 | 处理 |
+| --- | --- |
+| 8080 已被占用 | 核对占用服务后释放该端口，或改用下方分开开发的方式。仅修改宿主端口会影响来源与 Cookie 校验 |
+| `FIRST_PASSWORD_UNAVAILABLE` | 检查 API 和数据库是否健康、是否已领取。若已丢失，请联系数据库维护者。无需重复重启，重启不会补发 |
+| `QUICKSTART_OUTDATED` | 已有库需要独立升级。先备份并核实版本、兼容性和迁移方案。PowerShell 的 `migrate` 针对另一个项目 |
+| `QUICKSTART_NO_ADMIN` 或 `QUICKSTART_UNKNOWN` | 已迁移的库无账号、结构异常或初始化中断。保留卷并核对实际表、版本和账号，勿擅自补建或降级 |
+| `QUICKSTART_CREDENTIALS` 或 `QUICKSTART_DATABASE` | 核对项目名、密钥卷、数据库卷和 MySQL 公钥是否来自同一套备份。不要单独重建凭据 |
+
+用 `docker compose logs --tail 50 seed prepare api` 定位启动错误。只分享脱敏信息。运行 `docker compose down` 停止项目并保留卷。重建时使用原项目名、整套密钥卷和数据卷。不要在有数据的项目执行 `down -v`。此入口不替代生产部署。
+
+## 本地开发
+
+从 PatientReplica 根目录使用 PowerShell 7.7+ 和 Docker Desktop Linux 引擎。只使用本机 Docker 上下文，首次构建需要联网。以下命令使用独立项目 patientreplica-local，默认发布 127.0.0.1:8000。原来的 compose.dev.yaml、宿主机 Python 和已存在的数据库仍可单独使用。
+
+```powershell
+./deploy/start-local.ps1
+./deploy/start-local.ps1 verify
+```
+
+首次下载请确认有 `apps/backend/uv.lock`、`deploy/start-local.ps1`、`apps/admin-web/pnpm-lock.yaml` 和 `packages/contracts/admin-api/openapi.json`。宿主机无需安装 Python、uv 或单独准备后端 .env。无缓存时需访问 Docker Hub（Python、MySQL、Redis、RabbitMQ）、GHCR（uv）、PyPI（后端依赖）和 npm 仓库（前端依赖）。使用本机 Docker Desktop Linux 上下文，取消终端中的 DOCKER_HOST 覆盖。
+
+### 首次登录
+
+启动脚本先构建镜像并等待 MySQL 8.4 就绪。只有确认开发库没有表和视图时，才要求提供初始密码并运行 Alembic 全部迁移。FastAPI 在启动钩子中创建唯一的启用账号 `zyx_admin`，姓名为“系统管理员”，本地测试手机号为 `13900000000`，邮箱和创建人为空。该号码会占用一个唯一值。Redis、RabbitMQ、API 和两个 Celery Worker 均由 Compose 管理。第二条命令检查数据库连接、验证码和普通 Worker，不代替登录验收。
+
+默认在终端隐藏输入初始密码。使用 8 至 128 个字符，至少包含 ASCII 大写、小写、数字、标点中的三类。自动化可提前在项目外的私有状态目录放置 `first-admin.password`，默认位置为 `$HOME/.patientreplica/patientreplica-local/first-admin.password`。也可在调用脚本的终端中用 `PR_LOCAL_ADMIN_PASSWORD_FILE` 指定私有文件绝对路径，优先于默认位置。使用单行 UTF-8 文本，仅允许当前用户读取，远离仓库、挂载目录和日志。使用后自行移除私密文件。不要把密码放进命令行、Compose、.env 或版本库。
+
+密码文件请使用真实路径，脚本会拒绝链接路径以及密钥目录、部署目录或后端构建目录下的文件。非交互验证后也要清除测试终端中的 `PR_LOCAL_ADMIN_PASSWORD_FILE`。本地脚本通过标准输入交给临时容器校验并计算 Argon2id 哈希。API 通过 `LOCAL_ADMIN_REQUEST` 取得临时文件编号，每个启动请求只能尝试开户一次。脚本正常退出或报错时移除临时哈希。无需手工设置该编号。只在本机开发 Compose 上使用。生产和直接运行 Uvicorn 均无默认管理员。
+
+前端另开终端，使用 Node.js 24 和 pnpm 11.25.0，从项目根目录执行以下命令。默认代理到本机 8000，无需设置前端 .env。
+
+```powershell
+Set-Location apps/admin-web
+pnpm install --frozen-lockfile
+pnpm api:check
+pnpm dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+打开 [后台登录页](http://127.0.0.1:5173/login)，用初始账号、刚提供的密码和图形验证码登录。建议立即从右上角修改本人密码，重新登录后在“管理员管理”中新增账号。现阶段所有有效管理员都能开户，请仅使用隔离开发数据。
+
+### 已有开发库和恢复
+
+- 已有账号时普通启动不增改账号，不重置密码，禁用状态保持。丢失密码或全部账号被禁用时请联系数据库维护者，不能用初始化命令恢复。
+- 旧版本库不会自动升级。先确认库、完成备份并停止业务写入，按提示执行 `./deploy/start-local.ps1 migrate`，再运行启动命令。手动迁移只改变表结构。若遇到未知表、缺表或中断，先核对版本及实际表结构。MySQL DDL 可能已提交，不要盲目重试或删除卷。
+- 已迁移到最新版本且管理员表完全为空时，普通启动提示 `init-admin`。核实目标库确实应初始化后，执行 `./deploy/start-local.ps1 init-admin`，按相同方式提供初始密码。该操作通过启动 FastAPI 完成开户，不支持已有账号的库。若开户失败，先检查实际账号及迁移结果，再决定是否重新授权。回退旧程序时保留表和账号，不降级或删除数据。
+- 同一项目的启动、迁移和停机一次只运行一个。使用自定义 `-Project`、`-State` 或 `-Port` 时，每次操作均使用同一组参数。
+
+### 日常运行
+
+- 端口占用时先停本机 API，或给各命令附加 `-Port 18000`，同步调整前端代理地址。切换端口前先 down。Compose 状态中 API 发布端口显示在 mysql 行，实际指向共享网络空间内的 Uvicorn。通过 [数据库就绪接口](http://127.0.0.1:8000/api/v1/health/ready) 检查。
+- API、Redis 在开发环境借用 mysql 的网络空间，沿用本地 Redis 和 MySQL 公钥固定的回环限制。没有向主机发布 MySQL、Redis、RabbitMQ 端口。重建 mysql 时先停止整组再启动，保留卷。
+- 脚本首次在用户目录 `.patientreplica/patientreplica-local` 创建随机开发凭据、独立 JWT 密钥及 MySQL 公钥记录。妥善保护该目录，不能与其他项目共用。若公钥变化，先检查 Docker 项目与原卷，再核实新库来源；只在确实重置开发库后重新固定公钥。凭据丢失应恢复匹配备份。启动不会更改原有 .env。
+- 开发镜像名随项目名变化。API 使用只读源码挂载和 Uvicorn 重载。保存已有 Python 文件通常自动生效。只新增模块未触发重载时可重新启动 API。修改 Worker 源码运行 `./deploy/start-local.ps1 restart-worker`。修改锁文件、Dockerfile 或迁移脚本后重新运行启动命令。更新依赖沿用后端 uv.lock。
+- `./deploy/start-local.ps1 status` 查看容器，`./deploy/start-local.ps1 probe` 仅投递探针并打印 ID，`./deploy/start-local.ps1 logs` 查看近期日志，`./deploy/start-local.ps1 down` 停机并保留卷。不要公开环境变量、密钥或完整 Compose 展开结果。
+- RabbitMQ 使用固定主机名和独立持久卷，未启用管理插件。原 Worker 仅消费 backend，新增 operation-log-worker 仅消费 operation_logs。使用 JSON 消息，无结果存储或 Beat。两个 Worker 均不挂载 API 密钥。首次创建 Broker 时初始化账号，之后修改环境变量不会自动更新卷内密码。HTTP 服务可在 Broker 故障时继续处理现有请求，整组启动和 verify 会报告缺项。
+- 开发日志 Worker 与 API 同用 mysql 网络空间、回环公钥固定和开发应用数据库账号。restart-worker 同时重启两个 Worker。verify 的原探针只检查 backend。独立日志 Worker 的 ping 仅检查进程，实际写入须在迁移后用隔离账号操作核实。
+
+## 生产镜像和单机 Compose
+
+### 前端托管与同源访问
+
+在构建机准备 Node.js 24 和 pnpm 11.25.0，从项目根目录执行以下命令。默认同源部署时保持 `VITE_API_BASE_URL` 为空，构建环境不放入任何客户端可见的密钥。
+
+```sh
+cd apps/admin-web
+pnpm install --frozen-lockfile
+pnpm api:check
+pnpm build
+cd ../..
+```
+
+将 `apps/admin-web/dist/` 的内容发布到站点根目录。由外部 Web 服务器提供静态文件和 HTTPS，优先将 `/api/` 请求原样转发到本机 API 发布端口（默认 `127.0.0.1:8000`），保留 `/api/v1` 前缀。仅对前端页面路由回退到 `index.html`，避免 API 错误被替换成 HTML。`ADMIN_API_TARGET` 只用于 Vite 开发和预览，生产转发由服务器配置。
+
+将对外 HTTPS 来源加入 API 的 `TRUSTED_ORIGINS`。发布后直接打开并刷新 `/login` 和 `/health`，确认页面可用、同源 `/api/v1/health/ready` 返回 JSON，再用隔离账号检查登录和退出。生产环境没有默认管理员。代理信任边界和外部服务要求见下文。
+
+### 后端镜像与配置
+
+从项目根构建带版本标签的镜像，使用与目标架构匹配的 Linux 引擎。生产机预先通过受控方式加载镜像，或者从私有仓库拉取同一版本。示例不推送任何镜像。
+
+```sh
+docker build -t patient-replica-backend:1.0.0 apps/backend
+```
+
+生产使用 compose.backend.yaml 叠加 compose.prod.yaml，管理 api、worker、operation-log-worker 和 rabbitmq。生产 MySQL 和 Redis 由外部提供，须已有可验证的 TLS 连接和备份策略。这里不创建生产数据库和缓存。容器须能通过 DNS 访问对应主机，不能使用宿主机回环地址。不要使用开发公钥固定模式。只给 API 发布本机端口，入口由服务器反向代理终止 HTTPS。镜像默认不信任转发头，代理部署前应按后端 README 核实来源限制、真实 IP 和限流策略。
+
+在服务器项目外准备仅部署用户可读的 /etc/patient-replica/compose.env，设置下列值。
+
+| 变量 | 内容 |
+| --- | --- |
+| BACKEND_IMAGE | 版本镜像名或仓库摘要，API 与 Worker 共用 |
+| PR_BROKER_PASSWORD | 独立随机长密码，建议 32 字节随机数的十六进制文本 |
+| PR_API_ENV | 只含 API 设置的环境文件绝对路径 |
+| PR_KEY_DIR | JWT 密钥专用目录的绝对路径，容器 UID 10001 需有只读权限 |
+| PR_TRUSTED_PROXY_IP | Uvicorn 实际看到的唯一可信代理对端 IP，须实测，拒绝通配符和网段 |
+| API_PORT | 可选，默认 8000 |
+| PR_LOG_MYSQL_HOST、PR_LOG_MYSQL_PORT | 与 API 同库的外部 MySQL DNS 名和端口（默认 3306），证书和主机名须通过系统信任链验证 |
+| PR_LOG_MYSQL_DATABASE、PR_LOG_MYSQL_USER、PR_LOG_MYSQL_PASSWORD | 同一管理库，专用写入账号仅授予 operation_logs 的 INSERT 权限，不向日志 Worker 传递 API 环境文件或 JWT 密钥 |
+
+日志上线前在受控部署配置中补齐上述变量。`20261218_01` 是引入操作日志表的版本，后续 `20261218_02` 增加医疗机构，`20261218_03` 增加 ODS 表。部署时以目标镜像的 Alembic `head` 为准。核对目标库、版本、备份和停写安排后，由有迁移权限的账号完成升级，再授权日志账号写入，依次启动日志 Worker 和发布方。保留原表、队列和兼容消费者直至积压清空。生产不能用开发公钥固定，也不能依赖本地回环端口。
+
+生产 Compose 显式覆盖镜像启动命令。仅在其他调用方无法绕过代理、无法共用该受信源地址时启用。若 Docker 端口映射把所有本机进程都显示为网关，须先隔离访问或限制服务端口仅允许代理进程连接，再核实对端 IP。代理应拒绝未知 Host，保留验证后的外部 Host，清除传入的 Forwarded 和 X-Forwarded-*，用实际 TLS 协议和客户端地址覆盖 X-Forwarded-Proto 和 X-Forwarded-For，不追加外部提供的地址。上线前确认 HTTPS 同源 Referer 可用、两名客户端按各自地址限流、伪造头无效。开发和镜像默认入口仍禁用代理头。
+
+API 环境文件按 [后端配置](../apps/backend/.env.example) 和 [认证说明](../apps/backend/README.md) 填写完整 MySQL、rediss://、独立验证码和限流密钥、HTTPS 可信来源、签名和 CSRF 配置。设置 APP_ENV=production，JWT_PRIVATE_KEY_PATH 和 JWT_PUBLIC_KEYS 的文件路径指向 /run/keys 内的文件。避免把密钥放到构建上下文中。RabbitMQ 仅限同机受控 Compose 网络，默认 AMQP 不跨主机使用。
+
+```sh
+dc() {
+  docker compose --env-file /etc/patient-replica/compose.env \
+    -f deploy/compose.backend.yaml -f deploy/compose.prod.yaml "$@"
+}
+dc config --quiet
+# 在数据库备份、兼容性和迁移授权确认后，按版本需要执行
+dc run --rm --no-deps api alembic upgrade head
+dc up -d --wait
+curl -fsS http://127.0.0.1:8000/api/v1/health/ready
+dc exec -T api python -c 'from app.workers.celery_app import probe; print(probe.delay().id)'
+dc logs --tail 50 worker
+```
+
+确认 Worker 日志出现同一 ID 的 succeeded。升级前保留上一镜像及配置，检查任务兼容性和待处理消息。回退时仅在原版本兼容当前库表和消息的前提下恢复上一镜像配置，再运行 dc up -d --wait 和就绪、探针检查。数据库不兼容时先走独立恢复流程，禁止直接删除卷或自动降级。
+
+## 操作日志故障处理
+
+每个 API 进程有 128 个待发名额和 1 个发布线程。发布最多两次，连接、读写和确认各设 2 秒超时，退出时最多等待 3 秒。发布失败、队列满或确认前进程退出会丢失事件。用 operation_log_unavailable 的 stage 和关联 ID 定位，不要重做业务。原生启动无需 Broker，若要记录，请在进程环境设置 PR_BROKER_PASSWORD、PR_BROKER_HOST（rabbitmq 或 127.0.0.1）和 PR_BROKER_PORT（默认 5672），使用同一受控 Broker 及连接同一业务库的日志 Worker。默认本机 Compose 不发布 Broker 端口。
+
+operation_logs 为持久化 quorum 队列，单机保留单节点故障风险。Worker 每条消息独立开启和释放异步数据库引擎和事务，单次尝试限 10 秒。数据库异常按 1、3、6 秒退避，耗尽或校验失败拒绝消息。异常终止前未确认的投递由 Broker 恢复，投递失败上限为 4。按 operation_log_retry、operation_log_dead 和队列深度检查。可运行 dc exec -T rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged，只看数量，不打印消息体。检查故障期间的业务量与落库量，不能从 request_id 恢复原消息。
+
+死信进入 operation_logs.dead，不自动重放或清理。运维先恢复库、权限与版本，核对来源，受控读取死信并按 Event 校验，使用 publisher.publish 发布原事件，确认后再确认原死信。保留 event_id 和原发生时间，禁止直接执行死信中的任务、记录载荷或重新提交业务请求。无效消息隔离处理。死信转移、磁盘损坏及单节点丢失不提供零丢失保证。

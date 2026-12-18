@@ -1,0 +1,436 @@
+.directory {
+  --muted: #64748b;
+  --line: #f1f5f9;
+  --control-border: #e2e8f0;
+  --soft: var(--bg-row-hover);
+  --ink: #1e293b;
+  --faint: #94a3b8;
+  --glow: rgba(2, 132, 199, 0.12);
+  :root.dark & {
+    --muted: var(--text-muted);
+    --line: var(--border-default);
+    --control-border: var(--border-default);
+    --ink: var(--text-body);
+    --faint: var(--text-muted);
+  }
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+.heading,
+.actions,
+.dates,
+.identity,
+.advanced-toggle,
+.pager,
+footer,
+th button,
+.feedback {
+  display: flex;
+  align-items: center;
+}
+.heading {
+  justify-content: space-between;
+  gap: 16px;
+  p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+}
+.results {
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.directory :deep(.el-button) {
+  min-height: 36px;
+  border-radius: 8px;
+  & + .el-button {
+    margin-left: 0;
+  }
+}
+.directory :deep(.el-button--primary) {
+  --el-button-bg-color: var(--color-primary);
+  --el-button-border-color: var(--color-primary);
+  --el-button-hover-bg-color: var(--color-primary-hover);
+  --el-button-hover-border-color: var(--color-primary-hover);
+  font-weight: 600;
+}
+form {
+  border-bottom: 1px solid var(--line);
+}
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(150px, 248px) minmax(150px, 224px) minmax(132px, 160px) 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 16px 20px;
+}
+.actions {
+  gap: 10px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.advanced-toggle,
+table button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-action);
+  &:hover {
+    color: var(--color-action-hover);
+  }
+}
+.advanced-toggle {
+  gap: 6px;
+  padding: 0 2px 0 6px;
+  min-height: 36px;
+  .el-icon {
+    transition: transform 0.2s;
+  }
+  &[aria-expanded='true'] .el-icon {
+    transform: rotate(180deg);
+  }
+}
+.counter {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-primary);
+  color: var(--text-on-action);
+  border-radius: var(--radius-badge);
+}
+.advanced {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.22s ease,
+    visibility 0.22s;
+  &.expanded {
+    grid-template-rows: 1fr;
+    visibility: visible;
+  }
+}
+.clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr minmax(340px, 1.65fr);
+  gap: 16px;
+  padding: 16px 20px 20px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+  > div {
+    min-width: 0;
+    > label,
+    > span {
+      display: block;
+      color: var(--text-secondary);
+      font-weight: 500;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+  }
+}
+.dates {
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dates :deep(.el-date-editor.el-input) {
+  width: 100%;
+  min-width: 0;
+}
+.invalid {
+  padding: 0 20px 12px;
+  color: var(--status-danger-text);
+  background: var(--soft);
+}
+.directory :deep(.el-input__wrapper),
+.directory :deep(.el-select__wrapper) {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  min-height: 36px;
+  border-radius: 8px;
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--text-muted);
+  }
+  &:focus-within,
+  &.is-focus,
+  &.is-focused {
+    background: var(--bg-surface);
+    box-shadow:
+      inset 0 0 0 1px var(--color-primary),
+      0 0 0 3px var(--glow);
+  }
+}
+.directory :deep(.el-input__inner),
+.directory :deep(.el-select__selected-item),
+time {
+  font-variant-numeric: tabular-nums;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 686px;
+  text-align: left;
+}
+th,
+td {
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  &:first-child {
+    padding-left: 20px;
+    width: 22%;
+  }
+  &:nth-child(2) {
+    width: 24%;
+  }
+  &:nth-child(3) {
+    width: 12%;
+  }
+  &:nth-child(4) {
+    width: 14%;
+  }
+  &:nth-child(5) {
+    width: 18%;
+  }
+  &:last-child {
+    width: 10%;
+    text-align: right;
+    padding-right: 20px;
+    position: sticky;
+    right: 0;
+  }
+}
+th {
+  height: 42px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  button {
+    gap: 6px;
+    color: inherit;
+    padding: 0;
+    min-height: 26px;
+  }
+  &[aria-sort]:not([aria-sort='none']) .el-icon {
+    color: var(--color-primary);
+  }
+}
+td {
+  height: 58px;
+  background: var(--bg-surface);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+}
+tr:hover td {
+  background: var(--soft);
+}
+.identity {
+  gap: 12px;
+  strong {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+}
+.initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-highlight);
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.secondary {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 18px;
+}
+.account {
+  font-family: var(--font-mono);
+}
+.phone {
+  color: var(--ink);
+}
+.missing {
+  color: var(--faint);
+}
+.detail {
+  padding: 6px 0;
+  font-size: 14px;
+  font-weight: 500;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+.feedback {
+  justify-content: center;
+  flex-direction: column;
+  min-height: 200px;
+  gap: 12px;
+  color: var(--text-secondary);
+  padding: 16px;
+}
+footer {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  .size {
+    width: 116px;
+  }
+}
+.pager {
+  gap: 12px;
+  margin-left: auto;
+  :deep(.el-button) {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    border-radius: 6px;
+    padding: 0;
+    &:hover:not(:disabled) {
+      background: var(--soft);
+    }
+  }
+}
+@container (max-width:1000px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  th,
+  td {
+    padding-inline: 8px;
+    &:first-child {
+      padding-left: 12px;
+    }
+    &:nth-child(3) {
+      width: 86px;
+    }
+    &:nth-child(4) {
+      width: auto;
+    }
+    &:nth-child(5) {
+      width: 118px;
+    }
+    &:last-child {
+      width: 64px;
+      padding-right: 12px;
+    }
+  }
+  .identity {
+    gap: 8px;
+  }
+}
+@container (max-width:840px) {
+  .toolbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .actions {
+    grid-column: 1/-1;
+  }
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > div:nth-child(n + 3) {
+      grid-column: 1/-1;
+    }
+  }
+}
+@container (max-width:686px) {
+  .toolbar,
+  .fields {
+    padding: 14px;
+    gap: 12px;
+  }
+  .toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > :nth-child(3) {
+      grid-column: 1/-1;
+    }
+  }
+  .actions {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  th:last-child,
+  td:last-child {
+    border-left: 1px solid var(--line);
+  }
+  footer {
+    padding: 12px 14px;
+  }
+}
+@container (max-width:480px) {
+  .heading {
+    align-items: flex-start;
+    gap: 8px;
+    p {
+      max-width: 17em;
+    }
+  }
+  .heading :deep(.el-button) {
+    padding: 0 10px;
+  }
+  .actions :deep(.el-button) {
+    padding: 0 10px;
+  }
+  .pager {
+    justify-content: space-between;
+    width: 100%;
+  }
+  footer {
+    justify-content: space-between;
+  }
+  .dates {
+    gap: 4px;
+  }
+  .dates :deep(.el-input__wrapper) {
+    padding: 0 6px;
+  }
+  .dates :deep(.el-input__inner) {
+    font-size: 12px;
+  }
+}
+@container (max-width:365px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .dates {
+    flex-direction: column;
+    align-items: start;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .advanced,
+  .advanced-toggle .el-icon {
+    transition: none;
+  }
+}

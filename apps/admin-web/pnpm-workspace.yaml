@@ -1,0 +1,4 @@
+allowBuilds:
+  '@parcel/watcher': false
+storeDir: .pnpm-store
+cacheDir: .cache/pnpm-cache
