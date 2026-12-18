@@ -8,7 +8,13 @@
 | --- | --- |
 | 语言与项目管理 | Python 3.12、uv，依赖声明在 `pyproject.toml`，用 `uv.lock` 复现环境 |
 | HTTP 与校验 | FastAPI、Pydantic 2、pydantic-settings |
+| ODS 上传与 Excel | 使用 python-multipart 在鉴权后流式解析上传表单。OpenPyXL 用于后续 .xlsx 读取验证，Polars 用于表格处理验证，均由后端 uv.lock 固定。受理阶段只保存上传字节，禁止据此认定工作簿已解析或自动转换原始值。 |
+| 容器与异步任务 | [部署说明](../../deploy/README.md)。API、Celery Worker 共用同版本非 root 镜像。RabbitMQ 仅用于任务投递，公共入口为 `app/workers/celery_app.py`，业务任务归对应模块。HTTP 启动与契约导出不依赖 Broker 在线。 |
 | 数据访问 | MySQL、asyncmy、SQLAlchemy 2.0 异步模式、Alembic |
+| 管理账号 | `app/modules/admin_users/identity.py` 统一规范化登录名、姓名、手机号和邮箱。email-validator 仅检查地址格式，不查询 DNS |
+| 密码处理 | `app/core/security.py` 使用 argon2-cffi 生成与验证 Argon2id 密码哈希。在异步请求中用有界工作线程执行，避免持有写事务等待哈希计算 |
+| 身份认证 | `app/modules/auth/tokens.py` 通过 PyJWT 固定使用 RS256，验签仅接受本地受信密钥。HttpOnly Cookie 传递 JWT，固定 8 小时。受保护业务另核对 MySQL 账号状态和密码版本，写请求校验可信来源与绑定当前凭证的 CSRF 令牌 |
+| 验证码与限流 | Pillow 使用随包字体绘制 PNG。通过 redis-py 异步客户端写入短期挑战标识、答案摘要及固定窗口计数，Lua 原子消费和计数。Redis 不存登录会话或黑名单 |
 | 工程质量 | Ruff 检查与格式化、mypy、pytest |
 | 日志 | Python logging，统一结构化输出 |
 
@@ -132,9 +138,11 @@ async def create_record(
 
 ### 扩展其他数据库
 
-当前只要求 MySQL。第二种存储确有需求时先说明数据归属、读写路径、延迟要求、事务保证和失效处理。连接配置、池、生命周期、健康检查、迁移和集成测试分别维护。业务层通过具体能力使用存储，不假设多库共享事务。禁止预建未使用的驱动、缓存层或万能 Repository。
+账号持久化使用 MySQL，验证码及限流只使用临时 Redis。Redis 故障时取图返回 503，数据库就绪检查保持原有语义。新增存储先说明数据归属、读写路径、延迟要求、事务保证和失效处理。连接配置、池、生命周期、健康检查、迁移和集成测试分别维护。业务层通过具体能力使用存储，不假设多库共享事务。禁止预建未使用的驱动、缓存层或万能 Repository。
 
 ## 运行与边界
+
+ODS 受理在隔离环境显式配置 `ODS_STORAGE_ROOT` 后开放。该目录必须为私有持久目录，支持同卷硬链接，使用服务端随机文件名和数据库相对路径。文件系统与 MySQL 各有提交边界，只有核实回滚后才可移除本次发布的原件。提交结果不明时保留原件并按上传者和幂等键核实。配置与恢复条件见[后端 ODS 说明](../../apps/backend/README.md#ods-隔离受理)。真实接入前须验证 API 与 Worker 对同一原件的可见性及摘要，确认任务消费与恢复可用。
 
 ### 配置与异步任务
 
