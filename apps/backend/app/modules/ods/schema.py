@@ -262,7 +262,53 @@ class FileRow(RowCounts):
     created_at: AwareDatetime
 
 
+type ReimportAction = Literal["RETRY_FAILED_ROWS", "RESCAN"]
+type BlockReason = Literal[
+    "ACTIVE_TASK",
+    "VOIDED",
+    "NO_ACTION",
+    "STRUCTURE_ERROR",
+    "ORIGINAL_INVALID",
+    "RESOURCE_LIMIT",
+    "CONTENT_CONFLICT",
+    "NOT_READY",
+]
+
+
+class PatientSheet(BaseModel):
+    sheet_id: OdsId
+    sheet_no: Position
+    sheet_name: str
+    data_domain: str | None
+    queryable: bool
+    matched_count: Count | None = Field(description="不可查询时为 null，可查询但未匹配为 0")
+    reason: str | None = Field(description="不可查询的原因")
+    first_cursor: str | None = Field(description="有匹配时用于明细第一页，重新统计后替换")
+
+
+class PatientDomain(BaseModel):
+    data_domain: str
+    matched_count: Count = Field(description="本域可查询工作表的已匹配行数之和")
+    complete: bool
+
+
+class PatientTrace(BaseModel):
+    matched_total: Count = Field(description="只计当前文件已保存且匹配的业务行，不去重")
+    complete: bool = Field(description="为 false 时，仅代表当前可查询部分")
+    warnings: list[str]
+    sheets: list[PatientSheet] = Field(description="按原表顺序，含零匹配和不可查询的业务表")
+    domains: list[PatientDomain] = Field(description="按已知域首次出现顺序汇总")
+
+
 class FileDetail(FileRow):
+    patient_trace: PatientTrace | None = Field(
+        None, exclude_if=lambda v: v is None, description="仅在文件详情提供患者编号头时返回"
+    )
+    latest_task_id: OdsId | None = Field(None, description="最新任务 ID，重新导入时用作前序条件")
+    recommended_action: ReimportAction | None = Field(
+        None, description="重试未解决的业务行或重新扫描原件"
+    )
+    action_block_reason: BlockReason | None = Field(None, description="当前无法重新导入的原因")
     institution_id: InstitutionId
     file_hash: str = Field(pattern="^[0-9a-f]{64}$", description="上传原件的 SHA-256")
     uploaded_by: str
@@ -344,6 +390,12 @@ class ImportTask(BaseModel):
     failed_rows: Count
     progress_percent: float | None = Field(ge=0, le=100, description="总量未知时为空")
     current_sheet_name: str | None
+    next_dispatch_at: AwareDatetime | None = Field(
+        default=None, description="等待任务的下一次投递或检查时间，未纳管或已离开等待时为空"
+    )
+    dispatch_error_code: Literal["DISPATCH_EXHAUSTED", "WAITING_TIMEOUT"] | None = Field(
+        default=None, description="未领取即终止的原因，分别为投递次数耗尽、等待超时，其他情况为空"
+    )
     started_at: AwareDatetime | None
     finished_at: AwareDatetime | None
     created_at: AwareDatetime

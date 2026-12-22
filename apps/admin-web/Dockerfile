@@ -7,6 +7,10 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 COPY packages/contracts/admin-api/openapi.json /src/packages/contracts/admin-api/openapi.json
 COPY apps/admin-web/index.html apps/admin-web/tsconfig.json apps/admin-web/vite.config.ts ./
 COPY apps/admin-web/src ./src
+ARG VITE_ODS_RETRY_FAILED_ROWS=false
+ARG VITE_ODS_RESCAN=false
+ARG VITE_ODS_VOID_FILE=false
+ARG VITE_ODS_VOID_BATCH=false
 RUN pnpm api:generate && pnpm api:check && pnpm typecheck && pnpm build
 
 FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce

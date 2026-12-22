@@ -1,14 +1,8 @@
-/** 显式开发模式。只保留虚构元数据和摘要，无 Worker，受理后保持等待。 */
+/** 显式开发模式。仅保存虚构元数据和摘要，默认受理后保持等待。 */
 import { institutions, mockRead as seed } from './sample'
-import { batchDetail, fileDetail, task, type Schema } from './validate'
-import {
-  acceptsUpload,
-  requireActions,
-  Refusal,
-  type Session,
-  type Upload,
-  type TaskAction,
-} from './write'
+import { batchDetail, fileDetail, issue, task, type Schema } from './validate'
+import { acceptsUpload, Refusal, type Session, type Upload, type VoidScope } from './write'
+import { previewVoid } from './availability'
 import { RequestError } from '@/utils/request'
 type Batch = Schema['BatchDetail']
 type FileData = Schema['FileDetail']
@@ -58,27 +52,13 @@ function total(files: FileData[]) {
     failed_rows: sum('failed_rows'),
   }
 }
-function update(batch: Batch) {
-  const list = state.files.filter((f) => f.batch_id === batch.id && !f.voided_at)
-  Object.assign(batch, total(list))
-  batch.status = !list.length
-    ? 6
-    : list.some((f) => f.status === 1)
-      ? 1
-      : list.some((f) => f.status === 0)
-        ? 0
-        : batch.failed_rows
-          ? 3
-          : 2
-  batch.updated_at = now()
-}
-function enqueue(f: FileData, type: Task['task_type']) {
+function enqueue(f: FileData) {
   const t: Task = {
     id: next(),
     file_id: f.id,
     created_at: now(),
-    task_type: type,
-    parent_task_id: state.tasks.find((t) => t.file_id === f.id)?.id ?? null,
+    task_type: 0,
+    parent_task_id: null,
     status: 0,
     processed_rows: 0,
     success_rows: 0,
@@ -92,6 +72,16 @@ function enqueue(f: FileData, type: Task['task_type']) {
     retry_count: 0,
   }
   f.status = 0
+  // 单独开启作废演示时，上传返回后可直接演练作废与重传，不解析表格。
+  if (previewVoid) {
+    t.status = f.status = 5
+    t.started_at = t.finished_at = t.created_at
+    t.scan_complete = f.scan_complete = true
+    t.total_rows = 0
+    t.progress_percent = 100
+    f.latest_task_id = t.id
+    f.action_block_reason = 'NO_ACTION'
+  }
   state.tasks.unshift(t)
   return t
 }
@@ -166,7 +156,7 @@ export async function create(input: Upload, key: string, s: Session) {
       void_reason: null,
     }
     files.push(f)
-    result.files.push({ index, result: 'ACCEPTED', file_id: f.id, task_id: enqueue(f, 0).id })
+    result.files.push({ index, result: 'ACCEPTED', file_id: f.id, task_id: enqueue(f).id })
     result.accepted_count++
   }
   if (!result.accepted_count) {
@@ -193,7 +183,7 @@ export async function create(input: Upload, key: string, s: Session) {
     created_by: '模拟管理员',
     created_at: now(),
     updated_at: now(),
-    status: 0,
+    status: previewVoid ? 5 : 0,
     file_count: result.accepted_count,
     total_rows: 0,
     failed_rows: 0,
@@ -202,30 +192,31 @@ export async function create(input: Upload, key: string, s: Session) {
   receipts.set(key, result)
   return result
 }
-export function start(action: TaskAction, id: string, s: Session) {
-  requireActions()
-  const { files, batches } = session(s)
-  const f = files.find((f) => f.id === id)
-  if (!f || f.voided_at || f.status < 2 || (action === 'retry' && !f.failed_rows)) conflict()
-  const t = enqueue(f, action === 'retry' ? 1 : 2)
-  update(batches.find((b) => b.id === f.batch_id)!)
-  return t
-}
-export function invalidate(scope: 'file' | 'batch', id: string, reason: string, s: Session) {
-  requireActions()
-  const { files, batches } = session(s)
-  const targets = files.filter((f) => !f.voided_at && (scope === 'file' ? f.id : f.batch_id) === id)
-  if (!targets.length || targets.some((f) => f.status < 2)) conflict()
-  const b = batches.find((b) => b.id === targets[0]!.batch_id)!
-  for (const file of targets)
-    Object.assign(file, {
-      voided_by: '模拟管理员',
-      voided_at: now(),
-      void_reason: reason,
-      updated_at: now(),
-    })
-  update(b)
-  return scope === 'file' ? targets[0]! : b
+export function voidPreview(scope: VoidScope, id: string, reason: string, s: Session) {
+  if (!previewVoid) throw new RequestError('作废暂未开放', 'ODS_NOT_READY', 503)
+  const { batches, files } = session(s)
+  const single = scope === 'file' ? files.find((f) => f.id === id) : undefined
+  const batch = batches.find((b) => b.id === (scope === 'file' ? single?.batch_id : id))
+  if (!batch) throw new RequestError('记录不可用', 'ODS_NOT_FOUND', 404)
+  const current = files.filter((f) => f.batch_id === batch.id && !f.voided_at)
+  const targets = single ? current.filter((f) => f === single) : current
+  if (!targets.length) throw new RequestError('文件已作废', 'ODS_ALREADY_VOIDED', 409)
+  if (targets.some((f) => f.status === 0 || f.status === 1))
+    throw new RequestError('有活动任务', 'ODS_ACTIVE_TASK', 409)
+  const time = now()
+  for (const f of targets) {
+    f.voided_at = f.updated_at = time
+    f.void_reason = reason
+    f.voided_by = '模拟管理员'
+    f.recommended_action = null
+    f.action_block_reason = 'VOIDED'
+  }
+  const remaining = current.filter((f) => !f.voided_at)
+  Object.assign(batch, total(remaining))
+  batch.updated_at = time
+  // 预置批次最多两份文件，新建演示批次中的所有文件都处于无数据终态。
+  batch.status = remaining[0]?.status ?? 6
+  return structuredClone(single ?? batch)
 }
 function intersects(batch: Batch, query: URLSearchParams) {
   const start = query.get('data_start_date')
@@ -272,6 +263,15 @@ function read(target: URL): unknown {
   if (resource === 'files' && !child) return files.find((f) => f.id === id)
   if (resource === 'files' && child === 'tasks') return page(tasks.filter((t) => t.file_id === id))
   if (resource === 'import-tasks') return tasks.find((t) => t.id === id)
+  if (previewVoid && resource === 'import-errors') {
+    // 列表与详情保留原异常的解决状态，仅收回已作废文件的重试资格。
+    const data = seed(target)
+    const history = (row: unknown) =>
+      issue(row) && files.some((f) => f.id === row.file_id && f.voided_at)
+        ? { ...row, retryable: false }
+        : row
+    return 'items' in data ? { ...data, items: data.items.map(history) } : history(data)
+  }
   if (resource === 'summary') {
     const active = files.filter((f) => !f.voided_at)
     return {

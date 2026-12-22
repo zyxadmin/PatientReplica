@@ -4,12 +4,12 @@
 
 | 场景 | 配置入口 | Compose 管理的服务 |
 | --- | --- | --- |
-| 本机快速体验 | [根目录 compose.yaml](../compose.yaml) | Nginx 管理前端、MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker |
-| 本地容器开发 | [start-local.ps1](start-local.ps1) 合并 [compose.backend.yaml](compose.backend.yaml) 和 [compose.local.yaml](compose.local.yaml) | MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker |
+| 本机快速体验 | [根目录 compose.yaml](../compose.yaml) | Nginx 管理前端、MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker、ODS Worker 和巡检 |
+| 本地容器开发 | [start-local.ps1](start-local.ps1) 合并 [compose.backend.yaml](compose.backend.yaml) 和 [compose.local.yaml](compose.local.yaml) | MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker、ODS Worker 和巡检 |
 | 本机 Python 开发 | [compose.dev.yaml](compose.dev.yaml)，按[后端说明](../apps/backend/README.md)第 3 节使用 | MySQL，另可通过 `redis` profile 启动 Redis。API 在宿主机运行，日志投递需另备 Broker 和日志 Worker |
 | 生产单机 | [compose.backend.yaml](compose.backend.yaml) 和 [compose.prod.yaml](compose.prod.yaml) | RabbitMQ、API、普通 Worker、操作日志 Worker。MySQL 和 Redis 由外部提供 |
 
-三种本地方式使用不同的数据库卷及凭据。分开开发时容器 API 和本机 Python API 默认都使用 8000 端口。原始数据管理（ODS）尚未提供专用存储挂载和导入 Worker，保持默认关闭。隔离验证的条件见[后端 ODS 说明](../apps/backend/README.md#ods-隔离受理)。
+三种本地方式使用不同的数据库卷及凭据。分开开发时容器 API 和本机 Python API 默认都使用 8000 端口。两套本地 Compose 各有独立原件卷和 Broker。宿主 Python 的[进程配置](../apps/backend/README.md#宿主-python-与-vite-联用)另行准备。生产 Compose 不自动启用 ODS。
 
 本机开发库通过 `127.0.0.1` 执行 Alembic 迁移时，数据库连接和单次读取的默认超时为 60 秒，避免磁盘繁忙时建表中断。显式设置的 `DB_CONNECT_TIMEOUT` 优先。此调整只用于迁移，API、Worker 和生产环境沿用原设置。
 
@@ -24,7 +24,9 @@ docker compose up -d --build
 docker compose ps -a
 ```
 
-首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余七个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
+首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余九个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
+
+根 Compose 向前端构建传入 `VITE_ODS_RETRY_FAILED_ROWS`、`VITE_ODS_RESCAN`、`VITE_ODS_VOID_FILE` 和 `VITE_ODS_VOID_BATCH`，缺省均为 false。使用支持这四项参数的前端 Dockerfile 后，可在专用终端按需将对应参数设为 true，再重新构建 web。运行时改容器环境不会改变已构建的页面。不要将开发 Mock 接入镜像。核对代理支持下文的整包大小后再验证大文件。
 
 在私密终端执行一次以下命令，使用输出的密码、`zyx_admin` 和图形验证码登录。
 
@@ -57,7 +59,7 @@ docker compose run --rm --no-deps first-password
 
 ### 首次登录
 
-启动脚本先构建镜像并等待 MySQL 8.4 就绪。只有确认开发库没有表和视图时，才要求提供初始密码并运行 Alembic 全部迁移。FastAPI 在启动钩子中创建唯一的启用账号 `zyx_admin`，姓名为“系统管理员”，本地测试手机号为 `13900000000`，邮箱和创建人为空。该号码会占用一个唯一值。Redis、RabbitMQ、API 和两个 Celery Worker 均由 Compose 管理。第二条命令检查数据库连接、验证码和普通 Worker，不代替登录验收。
+启动脚本先构建镜像并等待 MySQL 8.4 就绪。只有确认开发库没有表和视图时，才要求提供初始密码并运行 Alembic 全部迁移。FastAPI 在启动钩子中创建唯一的启用账号 `zyx_admin`，姓名为“系统管理员”，本地测试手机号为 `13900000000`，邮箱和创建人为空。该号码会占用一个唯一值。Redis、RabbitMQ、API、三个 Celery Worker 和独立巡检均由 Compose 管理。第二条命令检查数据库、验证码、普通队列探针、各 Worker 与巡检健康状态及原件目录权限。
 
 默认在终端隐藏输入初始密码。使用 8 至 128 个字符，至少包含 ASCII 大写、小写、数字、标点中的三类。自动化可提前在项目外的私有状态目录放置 `first-admin.password`，默认位置为 `$HOME/.patientreplica/patientreplica-local/first-admin.password`。也可在调用脚本的终端中用 `PR_LOCAL_ADMIN_PASSWORD_FILE` 指定私有文件绝对路径，优先于默认位置。使用单行 UTF-8 文本，仅允许当前用户读取，远离仓库、挂载目录和日志。使用后自行移除私密文件。不要把密码放进命令行、Compose、.env 或版本库。
 
@@ -88,8 +90,17 @@ pnpm dev --host 127.0.0.1 --port 5173 --strictPort
 - 脚本首次在用户目录 `.patientreplica/patientreplica-local` 创建随机开发凭据、独立 JWT 密钥及 MySQL 公钥记录。妥善保护该目录，不能与其他项目共用。若公钥变化，先检查 Docker 项目与原卷，再核实新库来源；只在确实重置开发库后重新固定公钥。凭据丢失应恢复匹配备份。启动不会更改原有 .env。
 - 开发镜像名随项目名变化。API 使用只读源码挂载和 Uvicorn 重载。保存已有 Python 文件通常自动生效。只新增模块未触发重载时可重新启动 API。修改 Worker 源码运行 `./deploy/start-local.ps1 restart-worker`。修改锁文件、Dockerfile 或迁移脚本后重新运行启动命令。更新依赖沿用后端 uv.lock。
 - `./deploy/start-local.ps1 status` 查看容器，`./deploy/start-local.ps1 probe` 仅投递探针并打印 ID，`./deploy/start-local.ps1 logs` 查看近期日志，`./deploy/start-local.ps1 down` 停机并保留卷。不要公开环境变量、密钥或完整 Compose 展开结果。
-- RabbitMQ 使用固定主机名和独立持久卷，未启用管理插件。原 Worker 仅消费 backend，新增 operation-log-worker 仅消费 operation_logs。使用 JSON 消息，无结果存储或 Beat。两个 Worker 均不挂载 API 密钥。首次创建 Broker 时初始化账号，之后修改环境变量不会自动更新卷内密码。HTTP 服务可在 Broker 故障时继续处理现有请求，整组启动和 verify 会报告缺项。
-- 开发日志 Worker 与 API 同用 mysql 网络空间、回环公钥固定和开发应用数据库账号。restart-worker 同时重启两个 Worker。verify 的原探针只检查 backend。独立日志 Worker 的 ping 仅检查进程，实际写入须在迁移后用隔离账号操作核实。
+- RabbitMQ 使用固定主机名和独立持久卷，未启用管理插件。首次创建 Broker 时初始化账号，之后修改环境变量不会自动更新卷内密码。使用 JSON 消息，无结果存储或 Beat。各 Worker 和巡检均不挂载 API 签名密钥。开发日志 Worker、ODS Worker 与巡检使用 mysql 网络空间和本地公钥固定。restart-worker 同时重启三个 Worker 和巡检。
+
+## 本地 ODS 验证
+
+1. 确认使用本次开发项目、独立 MySQL、Redis、RabbitMQ 和虚构资料。数据库须包含 Alembic `20261221_01`。不同数据库不可复用同一消息队列。三个 Worker 分别只消费 `backend`、`operation_logs`、`ods_imports`。日志和健康探针不能代替实际登录、导入与读回。
+2. 项目专属 `ods-originals` 卷挂载到 `/var/lib/patient-replica/ods`。Linux 空卷首次挂载继承镜像目录的 UID 10001 和 0700 权限。API 可写，ODS Worker 同 UID 只读，巡检无此挂载。原件目录必须支持同卷硬链接。若已有库缺原卷或权限不符，停止受理并核对匹配备份，不要把同名新空卷当成恢复。重建须保留原件、数据库、Broker 和凭据卷。
+
+   `start-local.ps1` 的库状态检查和根 Compose 的 `prepare` 会在启动 API、ODS Worker 和巡检前核对已登记原件，包括已作废文件。准备进程降权后只读检查路径、普通文件类型、可读性和大小，随文件数增长，不遍历工作簿内容。遇到 `ODS_STORAGE_UNAVAILABLE` 时保持停写，核实库与原件卷对应关系和备份摘要，接回正确的卷后重试启动。不要重传、清空记录或重置任务。消费时仍须校验内容摘要。
+
+3. 从 5173 的真实代理或 8080 登录，确认 live、ready、在线 API 契约和存储。用虚构机构上传有效 .xlsx。API 限制整个 multipart 请求体 256 MiB（268435456 字节），字段、分隔符和文件共同计入，超限返回 413。202 只代表受理。按回执核对任务终态、工作表、记录、字典、操作日志与原件摘要，保卷重建后再读回。
+4. `ods-recovery` 独立巡检已纳管的等待任务与租约过期的执行任务。健康检查只读最近一次健康扫描标记，超过 90 秒不更新时探针失败。检查日志中的 ods_recovery_scan、ods_recovery_scan_failed 和任务投递次数。Broker 断开时 HTTP 存活和数据库就绪语义不变，恢复后等待自动补投，勿重复上传或手工重发。停写后先检查在途任务再做恢复，保留历史和原件。不要用会实际投递的 `--once` 做健康探针。
 
 ## 生产镜像和单机 Compose
 

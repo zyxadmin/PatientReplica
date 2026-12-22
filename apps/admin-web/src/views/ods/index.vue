@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
+import { usePoll } from './tracking'
 import { useRouter, useRoute } from 'vue-router'
 import { ElButton, ElConfigProvider, ElIcon } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -18,11 +19,18 @@ const auth = useAuthStore(),
   router = useRouter()
 const { run, data, error, loading } = useRead<Awaited<ReturnType<typeof getSummary>>>()
 const revision = ref(0)
+const poll = usePoll(refresh)
 function refresh() {
-  void run(getSummary)
+  void summary()
   revision.value++
 }
-onMounted(() => run(getSummary))
+async function summary() {
+  poll.stop()
+  const d = await run(getSummary, true)
+  if (d && !batch.value && !file.value && (d.waiting_task_count || d.running_task_count))
+    poll.schedule(20000)
+}
+onMounted(summary)
 const metrics = computed(() => {
   const d = data.value
   if (!d) return []
@@ -57,6 +65,13 @@ const metrics = computed(() => {
 const batch = computed(() => (odsId(route.query.batch) ? route.query.batch : ''))
 const file = computed(() => (odsId(route.query.file) ? route.query.file : ''))
 const issues = computed(() => route.query.tab === 'issues')
+watch(
+  () => !!(batch.value || file.value),
+  (detail) => {
+    if (detail) poll.stop()
+    else refresh()
+  },
+)
 function home(tab = false) {
   void router.push({ name: 'ods', query: tab ? { tab: 'issues' } : {} })
 }
@@ -76,7 +91,7 @@ function showBatch(id: string) {
           </div>
           <UploadBatch v-if="!batch && !file" @changed="refresh" @detail="showBatch" />
         </header>
-        <ReadState :loading="loading" :error="error" @retry="run(getSummary)">
+        <ReadState :loading="!data && loading" :error="error" @retry="summary">
           <section class="metrics" aria-label="有效数据概览">
             <article
               v-for="[title, value, unit, hint, icon, tone] in metrics"

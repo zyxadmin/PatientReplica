@@ -1,247 +1,317 @@
-import type { Page, Route, Request } from '@playwright/test'
-import type { Schema } from '../../src/api/ods/validate'
-import { exampleId, mockRead } from '../../src/api/ods/sample'
-import { failure } from './auth-api'
-import { test, expect, prefix, success } from './ods-api'
-// 只在旧处置用例所属的 Playwright 页面内放开能力，所有 API 仍由虚构路由拦截。
-test.beforeEach(async ({ page }) => {
-  await page.route('**/src/api/ods/availability.ts*', (r) =>
-    r.fulfill({
-      contentType: 'application/javascript',
-      body: 'export const actionsEnabled = true',
-    }),
-  )
-})
-const filePath = prefix + '/files/31',
-  batchPath = prefix + '/import-batches/' + exampleId
-const fileURL = '/ods?batch=' + exampleId + '&file=31',
-  batchURL = '/ods?batch=' + exampleId
-const time = '2026-12-18T04:00:00Z'
-async function checkBatch(page: Page, voided: boolean) {
-  const header = page.locator('main header:visible')
-  await expect(header.getByText(voided ? '全部作废' : '部分成功', { exact: true })).toBeVisible()
-  if (!voided) await expect(header).not.toContainText('全部作废')
-  for (const [file, state] of [
-    ['随访记录_12.xlsx', '部分成功'],
-    ['就诊档案_12.xls', '成功'],
-  ] as const) {
-    const row = page.getByRole('row').filter({ hasText: file })
-    await expect(row).toBeVisible()
-    if (voided) await expect(row).toContainText('已作废')
-    else {
-      await expect(row.getByText(state, { exact: true })).toBeVisible()
-      await expect(row).not.toContainText('已作废')
-    }
-  }
-}
-const task: Schema['ImportTask'] = {
-  id: '91',
-  file_id: '31',
-  task_type: 1,
-  status: 0,
-  parent_task_id: '61',
-  processed_rows: 0,
-  success_rows: 0,
-  failed_rows: 0,
-  scan_complete: false,
-  created_at: time,
-  started_at: null,
-  finished_at: null,
-  current_sheet_name: null,
-  total_rows: null,
-  progress_percent: null,
-  retry_count: 0,
-}
-async function intercept(page: Page, path: string, handle: (r: Route) => Promise<void>) {
-  const writes: Request[] = []
-  await page.route('**' + path, async (r) => {
-    const req = r.request()
-    expect(req.url()).toBe('http://127.0.0.1:5178' + path)
-    expect(req.method()).toBe('POST')
-    expect(req.headers()['x-csrf-token']).toBe('test-only-token-1')
-    writes.push(req)
-    await handle(r)
-  })
-  return writes
-}
-function button(page: Page, name: string) {
-  return page.getByRole('button', { name, exact: true })
-}
-for (const [action, path, type] of [
-  ['重试失败行', 'retry-failed-rows', 1],
-  ['整文件重扫', 'rescan', 2],
+import { test, expect, success } from './ods-api'
+import { failure, checkStorage } from './auth-api'
+import {
+  activate,
+  button,
+  childId,
+  confirm,
+  filePath,
+  history,
+  openFile,
+  parentId,
+  pending,
+  original,
+  end,
+  readCount,
+  scenario,
+  taskPath,
+} from './ods-fourth'
+
+for (const [action, path, type, scope] of [
+  ['RETRY_FAILED_ROWS', 'retry-failed-rows', 1, /仅.*失败行|只.*失败行/],
+  ['RESCAN', 'rescan', 2, /重新扫描.*原始文件|扫描完整文件/],
 ] as const) {
-  test(action + ' 取消不提交，确认后按新任务查询，不把受理提示为成功完成', async ({ page }) => {
-    const next = { ...task, task_type: type }
-    const writes = await intercept(page, filePath + '/' + path, (r) => success(r, next, 202))
-    let queried = false
-    await page.route('**/api/v1/ods/import-tasks/91', async (r) => {
-      expect(r.request().method()).toBe('GET')
-      queried = true
-      await success(r, next)
+  test(action + ' 最新建议、取消、连续确认、空体、前序精度及受理跟踪', async ({ page, api }) => {
+    const s = await scenario(page)
+    // 相同的部分成功和非零失败数，两种后端建议必须走不同路径。
+    s.file.recommended_action = action
+    if (type === 2) {
+      s.file.scan_complete = false
+      s.tasks[0] = {
+        ...s.tasks[0]!,
+        scan_complete: false,
+        total_rows: null,
+        progress_percent: null,
+      }
+    }
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
     })
-    await page.goto(fileURL)
-    await expect(button(page, '重试失败行')).toBeVisible()
-    await button(page, action).click()
+    const task = {
+      ...pending,
+      task_type: type,
+      ...(type === 2 ? { total_rows: null, progress_percent: null, retry_count: 0 } : {}),
+    }
+    s.post = async (r) => {
+      await gate
+      activate(s, task)
+      await success(r, task, 202)
+    }
+    await openFile(page)
+    const actionButton = button(page, '重新导入')
+    await expect(actionButton).toHaveCount(1)
+    await expect(button(page, '作废文件')).toBeDisabled()
+    for (const name of ['重试失败行', '整文件重扫']) await expect(button(page, name)).toHaveCount(0)
+    const initial = readCount(s, filePath)
+    await confirm(page)
+    await expect.poll(() => readCount(s, filePath)).toBeGreaterThan(initial)
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('随访记录_12.xlsx')
+    await expect(dialog).toContainText(s.file.file_name)
+    await expect(dialog).toContainText(scope)
+    await expect(dialog).toContainText(/保留|不覆盖/)
+    await expect(dialog.getByRole('radio')).toHaveCount(0)
     await dialog.getByRole('button', { name: '取消' }).click()
     await expect(dialog).toBeHidden()
-    expect(writes).toHaveLength(0)
-    await button(page, action).click()
-    await dialog.getByRole('button', { name: /确认/ }).click()
-    await expect.poll(() => queried).toBe(true)
-    expect(writes).toHaveLength(1)
-    expect(writes[0]!.postData()).toBeNull()
-    await expect(
-      page
-        .getByRole('dialog')
-        .getByText(/等待中/)
-        .first(),
-    ).toBeVisible()
-    await expect(page.getByText(/导入成功|重试成功|重扫成功/)).toHaveCount(0)
-  })
-}
-for (const [name, url, path] of [
-  ['作废文件', fileURL, filePath],
-  ['整批作废', batchURL, batchPath],
-] as const) {
-  test(name + ' 必填原因、对象、确认与作废后历史', async ({ page }) => {
-    const reason = '虚构样例已由新版替代'
-    const data = mockRead(new URL(path, 'http://127.0.0.1:5178'))
-    if (!('file_hash' in data || 'batch_no' in data)) throw Error('详情样例缺失')
-    const result =
-      'file_hash' in data
-        ? ({
-            ...data,
-            voided_at: time,
-            voided_by: '模拟管理员',
-            void_reason: reason,
-          } satisfies Schema['FileDetail'])
-        : ({
-            ...data,
-            status: 6,
-            file_count: 0,
-            success_rows: 0,
-            total_rows: 0,
-            failed_rows: 0,
-          } satisfies Schema['BatchDetail'])
-    const writes = await intercept(page, path + '/void', async (r) => {
-      await page.route('**' + path, (r) => success(r, result))
-      if (name === '整批作废') {
-        const list = mockRead(new URL(batchPath + '/files', 'http://127.0.0.1:5178'))
-        if (!('items' in list)) throw Error('列表样例缺失')
-        await page.route('**' + batchPath + '/files?*', (r) =>
-          success(r, { ...list, items: list.items.map((f) => ({ ...f, voided_at: time })) }),
-        )
-      }
-      await success(r, result)
-    })
-    await page.goto(url)
-    await expect(button(page, name)).toBeVisible()
-    if (name === '整批作废') await checkBatch(page, false)
-    await button(page, name).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText(name === '作废文件' ? '随访记录_12.xlsx' : '十二月随访汇总')
-    await expect(dialog).toContainText(/统计/)
-    const input = dialog.getByLabel('作废原因')
-    const confirm = dialog.getByRole('button', { name: /确认/ })
-    await input.fill('   ')
-    await expect(confirm).toBeDisabled()
-    expect(writes).toHaveLength(0)
-    await input.fill(reason)
-    await confirm.click()
-    await expect(dialog).toBeHidden()
-    await expect(button(page, name)).toBeDisabled()
-    expect(writes).toHaveLength(1)
-    expect(writes[0]!.postDataJSON()).toEqual({ void_reason: reason })
-    if (name === '作废文件') {
-      await expect(page.getByText(reason, { exact: false })).toBeVisible()
-      await expect(button(page, '重试失败行')).toBeDisabled()
-      await expect(button(page, '整文件重扫')).toBeDisabled()
-      await expect(page.getByText('首次导入', { exact: false })).toBeVisible()
-    } else {
-      await checkBatch(page, true)
+    expect(s.writes).toHaveLength(0)
+    const send = await confirm(page)
+    try {
+      await send.evaluate((el) => {
+        if (!(el instanceof HTMLButtonElement)) throw Error('缺少确认按钮')
+        el.click()
+        el.click()
+      })
+      await expect.poll(() => s.writes.length).toBe(1)
+      await expect(send).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      const req = s.writes[0]!
+      expect(req.url()).toBe(
+        'http://127.0.0.1:5178' + filePath + '/' + path + '?expected_latest_task_id=' + parentId,
+      )
+      expect(req.headers()['x-csrf-token']).toBe(api.identity.csrf_token)
+      expect(req.postData()).toBeNull()
+    } finally {
+      release()
     }
+    await expect(dialog).toContainText(/已受理/)
+    await expect(dialog).not.toContainText(/导入成功|重试成功|重扫成功|已完成/)
+    await expect.poll(() => readCount(s, taskPath())).toBeGreaterThan(0)
+    await expect(dialog).toContainText(childId)
+    await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+    await expect(history(page)).toContainText(childId)
+    await expect(history(page)).toContainText(parentId)
+    await expect(actionButton).toBeDisabled()
+    await checkStorage(page, api.identity.csrf_token, s.file.file_name)
+    expect(s.writes).toHaveLength(1)
   })
 }
-test('进行中任务禁止作废和重扫，无失败行时不能重试', async ({ page }) => {
-  await page.goto('/ods?batch=22')
-  await expect(button(page, '整批作废')).toBeDisabled()
-  await button(page, '文件详情').click()
-  await expect(button(page, '作废文件')).toBeDisabled()
-  await expect(button(page, '整文件重扫')).toBeDisabled()
-  await expect(button(page, '重试失败行')).toBeDisabled()
-  await page.goto('/ods?batch=23&file=34')
-  await expect(button(page, '重试失败行')).toBeDisabled()
-  await expect(button(page, '整文件重扫')).toBeEnabled()
+
+test('打开时建议已失效，不能沿用旧建议提交', async ({ page }) => {
+  const s = await scenario(page)
+  await openFile(page)
+  const action = button(page, '重新导入')
+  await expect(action).toBeEnabled()
+  activate(s)
+  await action.click()
+  await expect.poll(() => readCount(s, filePath)).toBeGreaterThan(1)
+  await expect(action).toBeDisabled()
+  await expect(page.getByRole('button', { name: '确认重新导入' })).toHaveCount(0)
+  await expect(page.locator('main')).toContainText(/等待|处理中|正在导入/)
+  expect(s.writes).toHaveLength(0)
 })
-test('整批作废冲突不局部作废，不展示错误原文', async ({ page }) => {
-  const writes = await intercept(page, batchPath + '/void', (r) => failure(r, 409, 'ODS_CONFLICT'))
-  await page.goto(batchURL)
-  await expect(button(page, '整批作废')).toBeVisible()
-  await checkBatch(page, false)
-  await button(page, '整批作废').click()
+
+test('重新核对时已有一次重扫，最新建议转为补录，只能确认新范围并提交新前序', async ({ page }) => {
+  const s = await scenario(page)
+  s.file = { ...s.file, scan_complete: false, recommended_action: 'RESCAN' }
+  s.tasks = [{ ...original, scan_complete: false, total_rows: null, progress_percent: null }]
+  await openFile(page)
+  await expect(history(page)).toContainText(parentId)
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('作废原因').fill('模拟原因')
-  await dialog.getByRole('button', { name: /确认/ }).click()
-  await expect(page.getByRole('alert')).toContainText(/冲突|进行中|状态/)
-  await expect(page.getByRole('alert')).not.toContainText('private-server-detail')
-  if (await dialog.isVisible()) await dialog.getByRole('button', { name: '取消' }).click()
-  await checkBatch(page, false)
-  await expect(button(page, '整批作废')).toBeEnabled()
-  expect(writes).toHaveLength(1)
+  await confirm(page)
+  await expect(dialog).toContainText(/重新扫描.*原始文件|扫描完整文件/)
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  // 在本页未刷新时，另一人重扫结束，文件完整但仍有两行写入失败。
+  s.tasks.unshift({
+    ...original,
+    id: childId,
+    task_type: 2,
+    parent_task_id: parentId,
+    finished_at: end,
+  })
+  s.file = {
+    ...s.file,
+    latest_task_id: childId,
+    scan_complete: true,
+    recommended_action: 'RETRY_FAILED_ROWS',
+  }
+  const next = {
+    ...pending,
+    id: '18446744073709551612',
+    parent_task_id: childId,
+    created_at: end,
+    next_dispatch_at: end,
+  }
+  s.post = async (r) => {
+    activate(s, next)
+    await success(r, next, 202)
+  }
+  const before = readCount(s, filePath)
+  const send = await confirm(page)
+  await expect.poll(() => readCount(s, filePath)).toBeGreaterThan(before)
+  await expect(dialog).toContainText(/仅.*失败行|只.*失败行/)
+  await expect(dialog).not.toContainText(/重新扫描|整文件重扫/)
+  expect(s.writes).toHaveLength(0)
+  await send.click()
+  await expect(dialog).toContainText('已受理')
+  await expect.poll(() => readCount(s, taskPath(next.id))).toBeGreaterThan(0)
+  expect(s.writes.map((r) => r.url())).toEqual([
+    'http://127.0.0.1:5178' + filePath + '/retry-failed-rows?expected_latest_task_id=' + childId,
+  ])
+  expect(s.writes[0]!.postData()).toBeNull()
 })
-test('重试超时先核对任务，不自动重发', async ({ page, reads }) => {
-  const writes = await intercept(page, filePath + '/retry-failed-rows', (r) => r.abort('timedout'))
-  await page.goto(fileURL)
-  await expect(button(page, '重试失败行')).toBeVisible()
-  await expect(page.getByText('首次导入', { exact: false })).toBeVisible()
-  const histories = () => reads.filter((r) => r.pathname === filePath + '/tasks').length
-  const before = histories()
-  await button(page, '重试失败行').click()
-  await page.getByRole('dialog').getByRole('button', { name: /确认/ }).click()
-  await expect(page.getByRole('alert')).toContainText(/核实|核对/)
-  await expect.poll(histories).toBeGreaterThan(before)
-  expect(writes).toHaveLength(1)
+
+test('并发 409 后重新读取文件及任务历史，旧确认失效', async ({ page }) => {
+  const s = await scenario(page)
+  s.post = async (r) => {
+    activate(s)
+    await failure(r, 409, 'ODS_RETRY_UNAVAILABLE')
+  }
+  await openFile(page)
+  await expect(history(page)).toContainText(parentId)
+  const send = await confirm(page)
+  const before = s.reads.length
+  await send.click()
+  await expect.poll(() => s.writes[0]?.url()).toContain('expected_latest_task_id=' + parentId)
+  await expect(page.locator('body')).toContainText(/冲突|状态.*变化|已变更/)
+  for (const path of [filePath, filePath + '/tasks'])
+    await expect.poll(() => s.reads.slice(before).some((u) => u.pathname === path)).toBe(true)
+  await expect(history(page)).toContainText(childId)
+  await expect(button(page, '重新导入')).toBeDisabled()
+  await expect(send).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('private-server-detail')
+  expect(s.writes).toHaveLength(1)
 })
-test('等待中与进行中都不能作废，前端不放行重叠任务', async ({ page }) => {
-  const file = mockRead(new URL(filePath, 'http://127.0.0.1:5178'))
-  const batch = mockRead(new URL(batchPath, 'http://127.0.0.1:5178'))
-  if (!('file_hash' in file) || !('batch_no' in batch)) throw Error('缺少详情')
-  await page.route('**' + filePath, (r) =>
-    success(r, { ...file, status: 0 } satisfies Schema['FileDetail']),
-  )
-  await page.route('**' + batchPath, (r) =>
-    success(r, { ...batch, status: 0 } satisfies Schema['BatchDetail']),
-  )
-  await page.goto(batchURL)
-  await expect(button(page, '整批作废')).toBeDisabled()
-  await page.goto(fileURL)
-  for (const name of ['作废文件', '重试失败行', '整文件重扫'])
-    await expect(button(page, name)).toBeDisabled()
-})
-test('受理后进度查询失败只重查新任务，不重发写请求', async ({ page }) => {
-  const writes = await intercept(page, filePath + '/retry-failed-rows', (r) =>
-    success(r, task, 202),
-  )
-  let attempts = 0
-  await page.route('**/api/v1/ods/import-tasks/91', (r) =>
-    ++attempts === 1 ? failure(r, 503, 'ODS_NOT_READY') : success(r, task),
-  )
-  await page.goto(fileURL)
-  await expect(button(page, '重试失败行')).toBeVisible()
-  await button(page, '重试失败行').click()
-  await page.getByRole('dialog').getByRole('button', { name: /确认/ }).click()
-  const alert = page.getByRole('alert')
-  await expect(alert).toContainText('未就绪')
+
+for (const [label, bad] of [
+  ['文件', { file_id: '32' }],
+  ['类型', { task_type: 2 }],
+  ['前序', { parent_task_id: '18446744073709551609' }],
+  ['任务未变', { id: parentId }],
+] as const) {
+  test('202 回执不匹配时核查历史，禁止误跟踪：' + label, async ({ page }) => {
+    const s = await scenario(page)
+    s.post = (r) => success(r, { ...pending, ...bad }, 202)
+    await openFile(page)
+    await expect(history(page)).toContainText(parentId)
+    const send = await confirm(page)
+    const before = readCount(s, filePath + '/tasks')
+    await send.click()
+    await expect(page.locator('body')).toContainText(/核实|核对|结果未知|无法确认/)
+    await expect.poll(() => readCount(s, filePath + '/tasks')).toBeGreaterThan(before)
+    await expect(page.locator('body')).not.toContainText(/任务已受理|导入成功/)
+    expect(readCount(s, taskPath())).toBe(0)
+    expect(s.writes).toHaveLength(1)
+  })
+}
+
+for (const [status, code, feedback] of [
+  [422, 'VALIDATION_ERROR', /参数|请求无效/],
+  [403, 'FORBIDDEN', /权限/],
+  [404, 'ODS_NOT_FOUND', /不可用|不存在/],
+  [503, 'ODS_NOT_READY', /未就绪|未开放/],
+] as const) {
+  test('拒绝受理 ' + status + '，反馈安全且不重复写入', async ({ page }) => {
+    const s = await scenario(page)
+    s.post = (r) => failure(r, status, code)
+    await openFile(page)
+    await (await confirm(page)).click()
+    await expect(page.getByRole('alert').filter({ hasText: feedback }).first()).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(/private-server-detail|已受理/)
+    expect(s.writes).toHaveLength(1)
+  })
+}
+
+for (const kind of ['超时后已入库', '超时未查到', '503', '500'] as const) {
+  test(kind + '，先查历史，核实期间及关闭后不重发', async ({ page }) => {
+    const s = await scenario(page)
+    s.post = async (r) => {
+      if (kind === '超时后已入库') activate(s)
+      if (kind === '503' || kind === '500') return failure(r, Number(kind), 'ODS_UNAVAILABLE')
+      return r.abort('timedout')
+    }
+    await page.clock.install()
+    await openFile(page)
+    await expect(history(page)).toContainText(parentId)
+    const send = await confirm(page)
+    const before = s.reads.length
+    await send.click()
+    await expect
+      .poll(() => s.reads.slice(before).some((u) => u.pathname === filePath + '/tasks'))
+      .toBe(true)
+    if (kind === '超时后已入库') {
+      await expect.poll(() => readCount(s, taskPath())).toBeGreaterThan(0)
+      await expect(page.locator('body')).toContainText(childId)
+    } else {
+      await expect(page.locator('body')).toContainText(/核实|核对|未知|无法确认/)
+      await expect(page.locator('body')).not.toContainText('任务已受理')
+    }
+    await expect(send).toHaveCount(0)
+    const close = page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).last()
+    if (await close.isVisible()) await close.click()
+    await page.clock.fastForward(60000)
+    await expect(button(page, '重新导入')).toBeDisabled()
+    expect(s.writes).toHaveLength(1)
+  })
+}
+
+test('202 后读取失败，只重查受理任务，不重复 POST', async ({ page }) => {
+  const s = await scenario(page)
+  s.post = async (r) => {
+    activate(s)
+    await success(r, pending, 202)
+  }
+  await page.route('**' + taskPath(), (r) => failure(r, 503, 'ODS_NOT_READY'), { times: 1 })
+  await openFile(page)
+  await (await confirm(page)).click()
+  const alert = page
+    .getByRole('alert')
+    .filter({ hasText: /未就绪|暂不可用|加载失败/ })
+    .first()
+  await expect(alert).toBeVisible()
   await alert.getByRole('button', { name: /重试|重新查询/ }).click()
-  await expect(
-    page
-      .getByRole('dialog')
-      .getByText(/等待中/)
-      .first(),
-  ).toBeVisible()
-  expect(attempts).toBe(2)
-  expect(writes).toHaveLength(1)
+  await expect.poll(() => readCount(s, taskPath())).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog')).toContainText(/等待/)
+  expect(s.writes).toHaveLength(1)
+})
+
+test('提交期间登录失效，清除受保护内容、停止核查且不重发', async ({ page, api }) => {
+  const s = await scenario(page)
+  await page.clock.install()
+  s.post = async (r) => {
+    api.signedIn = false
+    await failure(r, 401, 'AUTH_UNAUTHORIZED')
+  }
+  await openFile(page)
+  await (await confirm(page)).click()
+  await expect(page).toHaveURL(/\/login/)
+  const reads = s.reads.length
+  await page.clock.fastForward(60000)
+  await expect(page.locator('body')).not.toContainText(s.file.file_name)
+  expect(s.reads).toHaveLength(reads)
+  expect(s.writes).toHaveLength(1)
+})
+
+test('没有任何失败行仍可按明确建议重扫中断原件', async ({ page }) => {
+  const s = await scenario(page)
+  s.file = {
+    ...s.file,
+    scan_complete: false,
+    total_rows: 98,
+    failed_rows: 0,
+    recommended_action: 'RESCAN',
+  }
+  s.tasks[0] = {
+    ...s.tasks[0]!,
+    scan_complete: false,
+    total_rows: null,
+    processed_rows: 98,
+    failed_rows: 0,
+    progress_percent: null,
+  }
+  await openFile(page)
+  await confirm(page)
+  await expect(page.getByRole('dialog')).toContainText(/重新扫描|扫描完整文件/)
+  expect(s.writes).toHaveLength(0)
 })

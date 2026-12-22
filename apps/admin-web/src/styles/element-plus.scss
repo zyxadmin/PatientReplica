@@ -29,6 +29,61 @@
   --el-disabled-border-color: var(--border-default);
   --el-box-shadow-light: var(--shadow-overlay);
 }
+.el-select .el-select__wrapper {
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  &.is-focused {
+    box-shadow:
+      inset 0 0 0 1px var(--focus-ring),
+      0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  }
+  &.is-disabled {
+    background: var(--bg-subtle);
+  }
+}
+
+// 下拉浮层挂载在 body，与页面里的选择框共用主题变量。
+.el-popper.el-select__popper {
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-overlay);
+  max-width: calc(100vw - 24px);
+  .el-popper__arrow {
+    display: none;
+  }
+  .el-select-dropdown__wrap {
+    max-height: min(320px, 50vh);
+  }
+  .el-select-dropdown__list {
+    padding: 6px;
+  }
+  .el-select-dropdown__item {
+    height: 38px;
+    line-height: 38px;
+    padding: 0 30px 0 10px;
+    border-radius: var(--radius-control);
+    font-size: 14px;
+    &.is-hovering:not(.is-disabled) {
+      background: var(--bg-row-hover);
+      box-shadow: inset 0 0 0 1px var(--border-highlight);
+    }
+    &.is-selected:not(.is-disabled) {
+      color: var(--color-action);
+      background: var(--color-primary-soft);
+      font-weight: 600;
+      &::after {
+        content: '';
+        position: absolute;
+        right: 13px;
+        top: 50%;
+        width: 6px;
+        height: 11px;
+        border: solid currentColor;
+        border-width: 0 2px 2px 0;
+        transform: translateY(-63%) rotate(45deg);
+      }
+    }
+  }
+}
 .el-button {
   --el-button-hover-text-color: var(--text-body);
   --el-button-hover-bg-color: var(--bg-subtle);

@@ -11,6 +11,7 @@ const count = (v: unknown): v is number =>
 const positive = (v: unknown) => count(v) && v > 0
 const flag = (v: unknown) => typeof v === 'boolean'
 const nullable = (check: Check) => (v: unknown) => v === null || check(v)
+const optional = (check: Check) => (v: unknown) => v == null || check(v)
 const array = (check: Check) => (v: unknown) => Array.isArray(v) && v.every(check)
 const oneOf =
   (...items: unknown[]) =>
@@ -82,8 +83,46 @@ const fileFields = {
   voided_at: maybeDate,
 }
 export const file = fields<Schema['FileRow']>(fileFields)
+export const blockReasons = {
+  ACTIVE_TASK: '任务等待中或正在导入，无需重复提交。',
+  VOIDED: '文件已作废，仅可查看历史记录。',
+  NO_ACTION: '当前没有可重新导入的数据。',
+  STRUCTURE_ERROR: '文件结构异常，请检查表头和字段字典。',
+  ORIGINAL_INVALID: '原始文件不可用，请联系管理员核查原件。',
+  RESOURCE_LIMIT: '文件超出处理限制，请联系管理员核查。',
+  CONTENT_CONFLICT: '文件内容与已导入数据不一致，请联系管理员核查。',
+  NOT_READY: '重新导入服务尚未就绪，请稍后刷新。',
+} satisfies Record<Schema['BlockReason'], string>
+const validReason = optional(oneOf(...Object.keys(blockReasons)))
+const validAction = optional(oneOf('RETRY_FAILED_ROWS', 'RESCAN'))
+const patientSheet = fields<Schema['PatientSheet']>({
+  sheet_id: odsId,
+  sheet_no: positive,
+  sheet_name: text,
+  data_domain: maybeText,
+  queryable: flag,
+  matched_count: nullable(count),
+  reason: maybeText,
+  first_cursor: maybeText,
+})
+const patientDomain = fields<Schema['PatientDomain']>({
+  data_domain: text,
+  matched_count: count,
+  complete: flag,
+})
+const patientTrace = fields<Schema['PatientTrace']>({
+  complete: flag,
+  matched_total: count,
+  warnings: array(text),
+  sheets: array(patientSheet),
+  domains: array(patientDomain),
+})
 export const fileDetail = fields<Schema['FileDetail']>({
   ...fileFields,
+  patient_trace: optional(patientTrace),
+  latest_task_id: optional(odsId),
+  action_block_reason: validReason,
+  recommended_action: validAction,
   file_hash: (v) => text(v) && /^[a-f0-9]{64}$/.test(v),
   institution_id: odsId,
   updated_at: timestamp,
@@ -91,6 +130,15 @@ export const fileDetail = fields<Schema['FileDetail']>({
   void_reason: maybeText,
   voided_by: maybeText,
 })
+// 新版本的未知建议或阻止原因不能授权写入，其他已知字段仍须完整校验。
+export function readableFile(v: unknown): v is Schema['FileDetail'] {
+  if (!isRecord(v)) return false
+  if (!validReason(v.action_block_reason) || !validAction(v.recommended_action)) {
+    v.recommended_action = null
+    if (!validReason(v.action_block_reason)) v.action_block_reason = null
+  }
+  return fileDetail(v)
+}
 const sheetFields = {
   ...common,
   data_domain: maybeText,
@@ -111,6 +159,8 @@ export const sheetDetail = fields<Schema['SheetDetail']>({
 })
 export const task = fields<Schema['ImportTask']>({
   ...common,
+  next_dispatch_at: optional(timestamp),
+  dispatch_error_code: optional(oneOf('DISPATCH_EXHAUSTED', 'WAITING_TIMEOUT')),
   created_at: timestamp,
   current_sheet_name: maybeText,
   file_id: odsId,

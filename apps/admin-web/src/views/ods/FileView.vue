@@ -1,30 +1,42 @@
 <script setup lang="ts">
-import { onMounted, computed, ref } from 'vue'
+import { onMounted, computed, ref, provide } from 'vue'
 import ImportActions from './ImportActions.vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { voidState } from './voiding'
 import { ElButton } from 'element-plus'
 import { getFile, listSheets, listDictionary, odsId, type Schema } from '@/api/ods'
-import { dateTime, num, useRead } from './read'
+import { dateTime, num, useRead, progress, taskTypes } from './read'
+import { useTracker, fileTracker, active, taskHint } from './tracking'
 import ReadState from './ReadState.vue'
 import PagedList from './PagedList.vue'
 import StatusTag from './StatusTag.vue'
 import ImportTasks from './ImportTasks.vue'
 import IssueList from './IssueList.vue'
 import RawGrid from './RawGrid.vue'
+import PatientTrace from './PatientTrace.vue'
 const props = defineProps<{ id: string; batch: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const revision = ref(0)
-function refresh() {
-  load()
+function invalidate() {
+  revision.value++
   emit('changed')
 }
 const route = useRoute()
-const tabs = { info: '文件详情', raw: '原始数据', dictionary: '字段字典', issues: '导入异常' }
+const tabs = {
+  info: '文件详情',
+  raw: '原始数据',
+  dictionary: '字段字典',
+  issues: '导入异常',
+  patient: '患者追溯',
+}
 type Tab = keyof typeof tabs
 const router = useRouter()
 const tab = computed<Tab>(() => {
   const value = route.query.view
-  return value === 'raw' || value === 'dictionary' || value === 'issues' ? value : 'info'
+  return value === 'raw' || value === 'dictionary' || value === 'issues' || value === 'patient'
+    ? value
+    : 'info'
 })
 const sheet = computed(() => (odsId(route.query.sheet) ? route.query.sheet : ''))
 function show(view: Tab, id?: string) {
@@ -49,12 +61,77 @@ const target = computed(() =>
     : {},
 )
 const { data: f, error, loading, run } = useRead<Schema['FileDetail']>()
-function load() {
-  void run(async (s) => {
+const voids = voidState(useAuthStore().user!)
+function disposition(item?: Schema['FileDetail']) {
+  if (item) f.value = item
+  if (item?.voided_at) tracker.stop()
+  refresh()
+}
+const tracker = useTracker(refresh)
+provide(fileTracker, tracker)
+const { data: live, error: taskError } = tracker
+const tracking = computed(() => !!tracker.id.value && (!live.value || active(live.value.status)))
+function showHistory(item: Schema['FileDetail']) {
+  if (!item.voided_at || item.id !== f.value?.id || item.batch_id !== f.value.batch_id) return
+  voids.done(item)
+  tracker.stop()
+  f.value = item
+}
+function observe(tasks: Schema['ImportTask'][]) {
+  if (f.value?.voided_at) return
+  const tracked = tasks.find((t) => t.id === tracker.id.value)
+  if (tracked && !active(tracked.status)) tracker.settle(tracked)
+  // 兼容旧详情无前序和读取详情后新增的任务。历史只用于跟踪，不能授权重新导入。
+  const running = tasks.find((t) => active(t.status))
+  if (
+    running &&
+    !tracking.value &&
+    tracker.id.value !== running.id &&
+    (f.value?.latest_task_id !== running.id || active(f.value.status))
+  ) {
+    tracker.follow(props.id, running.id)
+  }
+}
+function accepted(task: Schema['ImportTask']) {
+  tracker.follow(props.id, task.id, active(task.status) ? task : undefined)
+  invalidate()
+  void load()
+}
+function refresh() {
+  invalidate()
+  void load()
+}
+async function reload() {
+  const before = f.value
+  const item = await load()
+  if (
+    item &&
+    (item.latest_task_id !== before?.latest_task_id || item.updated_at !== before?.updated_at)
+  )
+    invalidate()
+  return item
+}
+async function load() {
+  const file = await run(async (s) => {
     const item = await getFile(props.id, s)
     if (props.batch && item.batch_id !== props.batch) throw new Error()
+    if (voids.confirmed(item.batch_id, item.id) && !item.voided_at) throw new Error()
+    if (item.voided_at) voids.done(item)
     return item
-  })
+  }, true)
+  if (!file || f.value !== file) return
+  if (file.voided_at) tracker.stop()
+  else if (active(file.status) || file.action_block_reason === 'ACTIVE_TASK') {
+    if (file.latest_task_id && tracker.id.value !== file.latest_task_id)
+      tracker.follow(file.id, file.latest_task_id)
+  } else if (tracking.value) {
+    // 详情先确认结束时，并行读出的工作表、历史等可能仍是结束前的快照。
+    tracker.stop()
+    invalidate()
+  } else if (tracker.id.value && tracker.id.value !== file.latest_task_id) {
+    tracker.stop()
+  }
+  return file
 }
 onMounted(load)
 function choose(item: Schema['SheetRow']) {
@@ -66,29 +143,68 @@ function choose(item: Schema['SheetRow']) {
 }
 </script>
 <template>
-  <ReadState :error="error" :loading="loading" @retry="load">
+  <ReadState :error="f ? '' : error" :loading="!f && loading" @retry="load">
     <template v-if="f">
       <header class="spread">
         <div>
           <div class="line">
             <h1>{{ f.file_name }}</h1>
-            <StatusTag :status="f.status" /><span v-if="f.voided_at">已作废</span>
+            <StatusTag :status="tracking && live ? live.status : f.status" /><span
+              v-if="f.voided_at"
+              >已作废</span
+            >
           </div>
           <p>
             批次 {{ f.batch_id }} · {{ num(f.file_size) }} 字节 · {{ f.uploaded_by }} 于
             {{ dateTime(f.created_at) }}（北京）上传
           </p>
         </div>
-        <div class="line">
-          <ImportActions :item="f" @history="revision++" @refresh="refresh" /><ElButton
-            @click="load"
-            >刷新</ElButton
-          >
-        </div>
+        <ElButton :loading="loading" @click="refresh">刷新</ElButton>
       </header>
-      <p v-if="f.voided_at" class="note">
-        作废原因 {{ f.void_reason }} {{ f.voided_by }} · {{ dateTime(f.voided_at) }}（北京）
-      </p>
+      <section class="panel">
+        <div class="spread" aria-label="文件当前累计结果" role="group">
+          <h2>{{ f.voided_at ? '文件历史累计结果' : '文件累计结果' }}</h2>
+          <div>
+            已识别行数<strong>{{ num(f.total_rows) }}</strong>
+          </div>
+          <div>
+            成功导入<strong>{{ num(f.success_rows) }}</strong>
+          </div>
+          <div>
+            未解决失败行 <strong>{{ num(f.failed_rows) }}</strong>
+          </div>
+        </div>
+        <p v-if="error" role="alert">当前显示上次结果，刷新失败。{{ error }}</p>
+        <ReadState
+          v-if="taskError && !tracker.inDialog.value"
+          :loading="false"
+          :error="taskError"
+          @retry="tracker.load"
+        />
+        <div v-if="tracking && live && !taskError" class="note">
+          <p>
+            {{ taskTypes[live.task_type] }} · 本次{{ progress(live) }} · 成功
+            {{ num(live.success_rows) }} 行 · 失败 {{ num(live.failed_rows) }} 行
+          </p>
+          <p>{{ taskHint(live) }}</p>
+        </div>
+        <ImportActions
+          :item="f"
+          :disabled="loading || !!error || tracking"
+          :reload="reload"
+          @accepted="accepted"
+          @disposition="disposition"
+          @refresh="refresh"
+        />
+      </section>
+      <section v-if="f.voided_at" class="panel">
+        <h2>作废记录</h2>
+        <p class="note">
+          {{ f.voided_by || '未记录操作人' }} · {{ dateTime(f.voided_at) }}（北京） ·
+          历史结果不再计入有效统计
+        </p>
+        <p class="void-reason">作废原因 · {{ f.void_reason || '未记录' }}</p>
+      </section>
       <section class="panel flush">
         <div class="tabs">
           <button
@@ -110,6 +226,7 @@ function choose(item: Schema['SheetRow']) {
           <!-- @vue-generic {Schema['SheetRow']} -->
           <PagedList
             label="工作表列表"
+            :refresh-key="revision"
             :load="(q, s) => listSheets(id, q, s)"
             empty="暂无工作表，请检查扫描进度"
             v-slot="{ items }"
@@ -156,6 +273,7 @@ function choose(item: Schema['SheetRow']) {
         </template>
         <RawGrid
           v-else-if="tab === 'raw'"
+          :refresh-key="revision"
           :key="[sheet, target.row, target.col].join('/')"
           :file="id"
           :id="sheet"
@@ -168,6 +286,7 @@ function choose(item: Schema['SheetRow']) {
         <PagedList
           v-else-if="tab === 'dictionary'"
           label="字段字典"
+          :refresh-key="revision"
           :load="(q, s) => listDictionary(id, q, s)"
           empty="尚无字段字典"
           v-slot="{ items }"
@@ -205,9 +324,17 @@ function choose(item: Schema['SheetRow']) {
             </tbody>
           </table></PagedList
         >
-        <IssueList v-else :file="id" />
+        <IssueList v-else-if="tab === 'issues'" :file="id" :refresh-key="revision" />
+        <PatientTrace v-else :key="revision" :file="id" :batch="f.batch_id" @voided="showHistory" />
       </section>
-      <ImportTasks v-if="tab === 'info' || revision > 0" :key="revision" :id="id" />
+      <ImportTasks
+        v-if="tab === 'info' || revision > 0"
+        :refresh-key="revision"
+        :id="id"
+        :live="live"
+        @observed="observe"
+        @finished="refresh"
+      />
     </template>
   </ReadState>
 </template>

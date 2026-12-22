@@ -96,9 +96,13 @@ services:
     network_mode: service:mysql
     user: "0:0"
     command: ["prepare"]
+    environment:
+      APP_ENV: development
+      ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
     depends_on:
       mysql: {condition: service_healthy}
     volumes:
+      - ods-originals:/var/lib/patient-replica/ods:ro
       - mysql-data:/mysql:ro
       - db-client:/run/db-client
       - api-keys:/run/keys
@@ -128,9 +132,53 @@ services:
       - broker-auth:/run/broker:ro
       - db-client:/run/db-client:ro
 
+  ods-worker:
+    <<: *worker
+    network_mode: service:mysql
+    restart: "on-failure:3"
+    command: ["ods-worker"]
+    environment:
+      APP_ENV: development
+      ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
+    volumes:
+      - broker-auth:/run/broker:ro
+      - db-client:/run/db-client:ro
+      - ods-originals:/var/lib/patient-replica/ods:ro
+    healthcheck:
+      test: ["CMD-SHELL", "export PR_BROKER_PASSWORD=$$(cat /run/broker/password); exec celery -A app.workers.celery_app:app inspect ping -d ods@localhost --timeout 5"]
+      interval: 20s
+      timeout: 12s
+      retries: 5
+      start_period: 15s
+
+  ods-recovery:
+    <<: *backend
+    network_mode: service:mysql
+    restart: "on-failure:3"
+    command: ["ods-recovery"]
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+    environment:
+      APP_ENV: development
+      ODS_DISPATCH_ENABLED: "true"
+    volumes:
+      - broker-auth:/run/broker:ro
+      - db-client:/run/db-client:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import time, pathlib, sys; age = time.time() - (pathlib.Path.home() / '.ods-recovery').stat().st_mtime; sys.exit(not 0 <= age < 90)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   api:
     <<: *backend
     network_mode: service:mysql
+    environment:
+      APP_ENV: development
+      ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
+      ODS_DISPATCH_ENABLED: "true"
+      ODS_MAX_UPLOAD_BYTES: "268435456"
     depends_on:
       prepare: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -140,6 +188,7 @@ services:
       - api-keys:/run/keys
       - broker-auth:/run/broker:ro
       - cache-auth:/run/cache-auth:ro
+      - ods-originals:/var/lib/patient-replica/ods
     command: ["api"]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/ready',timeout=3)"]
@@ -152,10 +201,17 @@ services:
     build:
       context: .
       dockerfile: apps/admin-web/Dockerfile
+      args:
+        VITE_ODS_RETRY_FAILED_ROWS: ${VITE_ODS_RETRY_FAILED_ROWS:-false}
+        VITE_ODS_RESCAN: ${VITE_ODS_RESCAN:-false}
+        VITE_ODS_VOID_FILE: ${VITE_ODS_VOID_FILE:-false}
+        VITE_ODS_VOID_BATCH: ${VITE_ODS_VOID_BATCH:-false}
     depends_on:
       api: {condition: service_healthy}
       worker: {condition: service_healthy}
       operation-log-worker: {condition: service_healthy}
+      ods-worker: {condition: service_healthy}
+      ods-recovery: {condition: service_healthy}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -165,6 +221,7 @@ services:
       retries: 6
 
 volumes:
+  ods-originals:
   mysql-data:
   broker-data:
   db-root:

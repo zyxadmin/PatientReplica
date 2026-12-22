@@ -4,29 +4,60 @@
 
 **分开开发。** 在 PatientReplica 根目录用 PowerShell 7.7+ 执行 `./deploy/start-local.ps1`。首次使用全新空库时，按提示隐藏输入密码，脚本运行 Alembic 后由 FastAPI 启动钩子创建 `zyx_admin`。再执行 `./deploy/start-local.ps1 verify` 检查数据库、验证码和普通 Worker。前端需在本机另行启动。详见[首次登录](../../deploy/README.md#首次登录)和[已有开发库和恢复](../../deploy/README.md#已有开发库和恢复)。
 
-**依赖与运行方式。** [Dockerfile](Dockerfile) 使用 Python 3.12 和 uv 按 [pyproject.toml](pyproject.toml) 与 [uv.lock](uv.lock) 安装运行依赖，API 和两个 Worker 共用同一镜像。Starlette 由 FastAPI 引入，Kombu 由 Celery 引入，均已锁定。镜像不安装开发依赖，也不包含测试和契约导出脚本。需要运行 pytest、Ruff、mypy 或导出接口时，按下文第 1 节准备本机环境。
+**依赖与运行方式。** [Dockerfile](Dockerfile) 使用 Python 3.12 和 uv 按 [pyproject.toml](pyproject.toml) 与 [uv.lock](uv.lock) 安装运行依赖，API、各类 Worker 与巡检共用同一镜像。Starlette 由 FastAPI 引入，Kombu 由 Celery 引入，均已锁定。镜像不安装开发依赖，也不包含测试和契约导出脚本。需要运行 pytest、Ruff、mypy 或导出接口时，按下文第 1 节准备本机环境。
 
 当前提供健康检查、登录验证码、登录、查询当前身份、退出、开户验证码、内部开户、本人改密、本人资料、管理员查询、操作日志和医疗机构管理。开发及验收平台为 Windows x64、PowerShell 7、Python 3.12 和 uv。已验证 uv 0.13.17、Python 3.12.16 与 Docker Desktop Linux 引擎。开发时可在无 MySQL、Redis 的情况下启动应用和导出契约。认证、开户和查询见第 3.3 至 3.6 节。
 
 ## ODS 隔离受理
 
-本地 Compose 未传入 `ODS_STORAGE_ROOT`，生产 Compose 也未提供专用原件挂载。现有两个 Worker 均不解析 Excel。前端[开发预览](../admin-web/README.md#原始数据管理)只使用浏览器内的样例，不能据此判断后端已接通。
+根目录 Compose 和 `deploy/start-local.ps1` 为各自的开发项目接入原件卷、导入 Worker 与巡检，见[本地 ODS 验证](../../deploy/README.md#本地-ods-验证)。生产 Compose 未接入这些角色。前端[开发预览](../admin-web/README.md#原始数据管理)只使用浏览器内的样例，不能据此判断后端已接通。
 
 迁移 `20261218_03` 在 `20261218_02` 后新增六张 raw 表，复用医疗机构。迁移前备份并停止写入。MySQL DDL 会隐式提交，执行中断时先核对实际表、索引和版本，按已完成步骤前进修复。仅空表允许在线回退，存在数据时禁止降级删除。API 启动不执行迁移。
 
-- 现阶段仅在隔离环境中配置 `ODS_STORAGE_ROOT`。依赖此目录的 14 个操作涵盖概览、批次、上传、文件、任务、工作表、字段字典、原始数据和异常查询。未配置时返回 `503 ODS_NOT_READY`。重试、重扫、文件作废和批次作废暂未开放。已有登录、账号状态、写入来源及 CSRF 校验始终生效。
+- 现阶段仅在隔离环境中配置 `ODS_STORAGE_ROOT`。依赖此目录的 18 个操作涵盖概览、批次、上传、文件、任务、工作表、字段字典、原始数据、异常查询、失败行重试、原件重扫及文件和整批作废。未配置时返回 `503 ODS_NOT_READY`。已有登录、账号状态、写入来源及 CSRF 校验始终生效。
+- 管理员通过 `void_ods_file` 或 `void_ods_import_batch` 提交 JSON 字段 `void_reason`，去空白后须为 1 至 255 个字符。作废前检查 API 存储根目录为可读写、可进入的绝对目录，不可用时返回 503 ODS_NOT_READY。目标中存在等待或运行任务时返回 409，整批拒绝。重复作废或批内已无有效文件也返回 409。请求结果不确定时先重读详情，核对作废时间和有效文件数。
+- 作废保留原件、原始行、字典、异常和任务历史，不再计入有效统计，也不能再补投、重试或重扫。批次作废仅处理仍有效的文件，最后一份退出后批次状态为 6。重新上传同一内容须用新幂等键，旧键仍指向原回执。操作日志只记录操作者和请求等公共信息，不携带作废原因。作废后可能已有新上传占用相同摘要，不能直接清除标记恢复。
 - 存储根目录须提前创建，使用绝对路径，限制目录和备份的访问，不置于 Web 根目录或版本库。存储需支持同卷硬链接，Windows 用目录 ACL 限制读取，Linux 上 API 与ODS Worker 须能以同一受控身份读取。使用虚构文件验证共享访问、备份恢复和摘要一致后再安排联调。
 - `ODS_MAX_UPLOAD_BYTES` 可设置为正整数，限制整个 multipart 请求字节数，包含表单和边界。未配置时应用不设固定总量。部署前结合可用空间、请求并发、反向代理和超时策略配置。按分块写盘，内存还会随文件项数和回执大小增长。重复文件须重新校验磁盘原件，验证期间持有本次上传的账号和机构锁。
 - 认证后使用 python-multipart 接收 .xlsx，扩展名不区分大小写，并检查 ZIP 容器签名。多文件重复提交同名 files 字段。历史文件仍按原类型展示。完整性与业务表头由后续导入阶段判定。按 OOXML 关系流式读取，复用 OpenPyXL 日期和格式辅助函数。当前追溯起点是人工整理后的上传件，医院初始原件需另行留存。
-- 每次上传使用一个 Idempotency-Key，同一管理员在超时后按原键、原参数和原文件顺序重放。202 表示批次、原件、等待任务已受理。默认关闭投递。隔离验证时按下文配置，页面等任务结束再查看数据。批次创建日志只记录操作者、动作及请求标识等公共元数据。
+- 每次上传使用一个 Idempotency-Key，同一管理员在超时后按原键、原参数和原文件顺序重放。202 表示批次、原件、等待任务已受理。两个本地 Compose 入口已启用投递。直接运行 Python 时默认关闭投递，隔离验证时按下文配置。页面等任务结束再查看数据。批次创建日志只记录操作者、动作及请求标识等公共元数据。
 - 原件以服务端随机名保存，数据库仅记录相对路径。中断后应暂停受理，待在途事务结束，核对 raw_file 的路径、长度、SHA-256 和实际文件。缺失或不一致时从可信备份恢复，禁止用同名新文件替代。保留未认领的原件和 .intake- 临时目录，先核对批次与事务结果，再按授权隔离处理。禁止自动清空目录或删除历史。
 
-### 首次导入与查看
+### 导入、恢复与查看
 
 - 仅在隔离环境，API 及专用 Worker 配置同一 MySQL、RabbitMQ 和共享原件目录。Worker 通过进程环境读取 MYSQL_*、PR_BROKER_*、ODS_STORAGE_ROOT，无需 HTTP 签名密钥或 Redis。原件目录对 Worker 只需读权限。现有普通和日志 Worker 应继续指定各自的队列。先在后端目录使用项目虚拟环境执行 `python -m celery -A app.workers.celery_app:app worker -Q ods_imports --pool=solo --concurrency=1`，确认注册 ods.import_file，再为 API 设置 `ODS_DISPATCH_ENABLED=true` 并启动。可按可用资源增加独立消费进程。
-- 文件首次受理提交后按任务 ID 发布，回执重放不重复发送。Worker 仅领取等待中的首次任务，校验原件大小与摘要。状态以任务查询为准。若发布未确认，可能保留等待任务。进程被中止可能保留处理中任务及已提交块，当前没有补投、自动恢复、强制取消或重新导入。发现停滞应暂停新上传并保留现场。
+- 文件首次受理提交后按任务分别发布，回执重放不重复发送。Worker 领取等待中的首次、失败行重试或原件重扫任务，核验原件大小和摘要。同一消息可重复送达。重扫从头读取并核对表头、已有坐标、原值和单元格元信息，只补缺失行，保留首次写入者。若历史内容冲突，保留现场并核查原件和历史记录。
+- 首次投递恢复和中断接管均需要 Alembic `20261221_01`。升级前暂停受理、巡检与消费，核对在途任务、备份、磁盘、元数据锁和超时。MySQL 8.4 对任务表一次增加五列与两个索引，可能重建表。断开后先查表定义和版本，完整匹配才可重入，冲突须人工核对。历史任务和关闭投递时的任务保留，不自动纳管。非空 ODS 禁止降级，回退程序时保留扩展列与原件。现有库的迁移和服务切换需单独安排。
+- 在后端目录另启独立进程 `python -m app.modules.ods.recovery`，与 API、Worker 使用同一显式数据库和 Broker 环境，且配置 `ODS_DISPATCH_ENABLED=true`。巡检不读取 API dotenv 或原件。用 `--once` 运行单轮，可能实际发布和终止任务。关闭此开关时巡检直接退出，已入队消息仍可被 Worker 领取。Linux 使用 SIGTERM 停止，允许当前任务结束。保持系统时钟同步，时间判据以 MySQL UTC 为准。
+- 每轮按到期时间和 ID 每页最多 100 个任务，结束后等待 15 秒。未确认时按 30、60、120、300、600 秒退避，随后每 900 秒复查，含初投最多 10 次。已确认仍等待时首次 5 分钟、随后每 15 分钟检查，不加发。第十次保留 15 分钟观察期，等待 24 小时的上限优先。任务列表和详情的 `next_dispatch_at` 表示下次投递或检查时间。未领取即终止时 `dispatch_error_code` 为 `DISPATCH_EXHAUSTED` 或 `WAITING_TIMEOUT`。
+- 巡检也检查执行期限已到的首次、失败行重试和重扫任务。专用 Worker 的 `ODS_HEARTBEAT_SECONDS` 默认 30 秒，`ODS_LEASE_SECONDS` 默认 180 秒，期限须大于两倍心跳间隔。读取摘要、解析或写入有进展时续期，连续两个间隔无进展时暂停续期。超期后旧进程失去写入权。历史处理中任务没有执行期限时不会被自动接管。
+- 巡检锁定并复核后终止过期任务，同事务按首次或重扫中断建立重扫任务，按失败行重试中断接续剩余未解决位置，再单独投递。已确认字典无效或所有业务表结构均无效时，只终止并记录 `ods_execution_blocked`，不创建后继。每轮最多自动接续 3 次，耗尽后记录 `EXECUTION_EXHAUSTED`。核对 `ods_heartbeat_failed`、`ods_execution_resumed`、`ods_execution_exhausted` 和 `ods_takeover_unconfirmed`，结果未知时先查任务历史。退出时暂停受理与巡检，核对执行权、子任务和在途消息。有重扫、失败行重试任务或执行期限生效后，禁止直接切回旧 Worker。
+- 开启投递时，管理员可对因投递终止、读写中断、字典行写入失败阻断后续扫描或接续耗尽而未扫完的原件调用 `rescan_ods_file`。须无活跃任务且原件校验通过。受理返回 202 和新任务，人工重扫开启新一轮接续预算并记录“重新扫描原件”操作。超时先查文件任务列表。业务行的增量随每块提交同步计入文件、批次和概览，字典行不计入。已扫完、存在确定性冲突或仅需重试失败行的文件不适用。
+- 文件详情的 `recommended_action` 为 `RETRY_FAILED_ROWS` 时调用 `retry_ods_failed_rows`（任务类型 1），为 `RESCAN` 时调用 `rescan_ods_file`（类型 2）。为空时查看 `action_block_reason`。两者均以 POST 调用，沿用会话、可信来源和 CSRF，无请求体。建议将 `latest_task_id` 原样作为可选查询参数 `expected_latest_task_id`，ID 保持十进制字符串。前序变化或操作不适用返回 409，刷新后重新判断。未启用投递返回 503。202 仅代表受理，超时先查历史，禁止无条件重发。
+- 失败行重试仅针对已完整扫描的文件及其中有效业务表上仍开放的写入错误。保留原件和已成功的位置，逐表按物理行补录并关联原异常的解决任务。重复失败保留原异常。每次人工受理记录“重试失败行”，开启新一轮接续预算，自动接续不增加人工次数。任务统计仅表示本次目标，其他表结构错误仍可能导致文件部分成功。
+- Linux 部署须使 API、ODS Worker 和巡检使用同一版后端、同一数据库及队列配置，API 与 Worker 还要能按同一目录访问原件。先更新消费者和巡检，再开放人工入口。回退前停止新受理、核对在途任务和未确认的投递，保留原件、任务历史及异常解决记录。
+- 监测 `ods_recovery_scan` 心跳、`ods_recovery_scan_failed`、`ods_dispatch_unconfirmed`、`ods_waiting_overdue`（5 分钟）及提交后的 `ods_waiting_terminated`。看到 `ods_termination_unconfirmed` 时先核对数据库，不能认定已终止。单轮退出码 0 不保证消息已确认或已处理。服务重启后可重复发出超时告警。按批次、文件、任务 ID 对照数据库和队列，勿记录连接串、文件内容或患者信息。
+- 每次发布独占连接，连接及单次套接字等待设为 2 秒。发布阶段 10 秒未完成时主动中断，未取得明确结果的发送按未知处理。发布结束后单独给关闭握手最多 2 秒，关闭超时保留已收到的确认、拒绝或无法路由结果。上述限制针对 AMQP 网络交互，不覆盖操作系统解析域名期间的阻塞。升级 Kombu、py-amqp 时，复测 Windows/Linux 超时单位、半帧停顿、持续慢传、发布后关闭慢传和退出信号，核实连接确实释放。
 - 工作簿须有一张“字段字典”，首行至少列出数据域、类别、字段名称、所属工作表、列序号（从 1 开始）。其余表首行类别可横向合并，次行字段名须有唯一的脱敏患者编号列。按表名和列号关联，核对类别与字段名称。第三行开始原行逐条保留，跳过全空行。静态信息、缺少时间和多个时间按原列存储，患者编号缺值保留并提示。字典不计入业务行数。
 - Worker 按 `ODS_BATCH_ROWS` 分块，默认 500 行。按部署资源设置 ZIP 解压总字节 `ODS_MAX_EXPANDED_BYTES` 和共享字符串 XML 字节 `ODS_MAX_SHARED_STRINGS_BYTES`，默认 2 GiB 和 64 MiB。共享字符串、表头及映射占用内存，控制并发并预留空间。禁用 DTD、外部资源和公式执行。保留公式及缓存，简单数字和日期按格式呈现，复杂格式保留底层值和元信息。导入后从批次进入文件详情，选择工作表浏览或单独查看字段字典。 专用 Worker 的 `DB_CONNECT_TIMEOUT` 默认 20 秒，现有引擎同时用于连接、池等待和读取批写响应，可按环境配置 1 至 60 秒。HTTP 服务默认值不变。
+
+### 宿主 Python 与 Vite 联用
+
+使用独立开发项目。先核实当前进程实际使用的库、Alembic 版本、Redis 和 RabbitMQ。不要从示例端口或 .env 推断目标，不要将不同库连接到同一 Broker。导入消息只含任务 ID。两个 Compose 项目均有私有 Broker，不对宿主开放。切换已有项目、迁移数据库和处理存量任务须另行安排。
+
+在 `apps/backend` 的项目虚拟环境中按角色分别开终端，以进程环境显式传参。使用同一套受控的数据库与 Broker 配置。除 API 外不需要 Redis、JWT、验证码或 CSRF 密钥，切勿把 API 的整个 .env 注入各进程。
+
+| 角色 | 进程环境 | 命令 |
+| --- | --- | --- |
+| 普通 Worker | 仅 Broker | `python -m celery -A app.workers.celery_app:app worker -Q backend -n ordinary@%h --pool=solo` |
+| 日志 Worker | 数据库、Broker | `python -m celery -A app.modules.operation_logs.consumer:app worker -Q operation_logs -n logs@%h --pool=solo` |
+| ODS Worker | 数据库、Broker、只读 ODS_STORAGE_ROOT | `python -m celery -A app.workers.celery_app:app worker -Q ods_imports -n ods@%h --pool=solo --concurrency=1` |
+| 巡检 | 数据库、Broker、ODS_DISPATCH_ENABLED=true | `python -m app.modules.ods.recovery` |
+| API | 数据库、Broker、本机登录配置、可写 ODS_STORAGE_ROOT、ODS_DISPATCH_ENABLED=true、ODS_MAX_UPLOAD_BYTES=268435456 | 见第 2 节 |
+
+数据库组为 MYSQL_HOST、MYSQL_PORT、MYSQL_DATABASE、MYSQL_USER、MYSQL_PASSWORD 和本地固定公钥 MYSQL_SERVER_PUBLIC_KEY。Broker 组为 PR_BROKER_HOST=127.0.0.1、PR_BROKER_PORT 和 PR_BROKER_PASSWORD，使用专属的 backend 用户与本机回环映射。API 与导入进程使用同一份原件。Linux 用相同受控 UID 和只读挂载限制 Worker，Windows 设置私有目录 ACL。单一宿主用户运行多个进程时不能据此证明操作系统级权限隔离。
+
+确认上述角色就绪、原件目录和同卷硬链接可用后再开放受理。API 信任实际使用的 5173 来源。另在 `apps/admin-web` 的独立终端设置 `ADMIN_API_TARGET=http://127.0.0.1:8000`、清空 `VITE_API_BASE_URL`、显式设置 `VITE_ODS_MOCK=false`，用 `pnpm dev --host 127.0.0.1 --port 5173 --strictPort` 启动。已占用端口请先核实归属，不接管原进程。按[本地 ODS 验证](../../deploy/README.md#本地-ods-验证)检查真实请求和读回。
 
 ## 1. 从项目根目录进入后端
 
@@ -322,7 +353,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ..\..\packages\contracts\admin-api\o
 
 完整队列测试另需 PowerShell 7.7+、本机 Docker Desktop Linux 引擎及所需镜像。仅在隔离验证时为测试进程设置 PR_TEST_LOG_STACK=1 并运行 tests/integration/test_operation_stack.py。该测试构建随机项目的镜像，使用临时凭据、随机端口及专属卷，结束后移除本次容器和卷。非交互测试须为 PR_LOCAL_ADMIN_PASSWORD_FILE 指定项目外的临时随机密码文件，结束时清理。其他真实数据库和缓存测试沿用 --mysql 与 PR_TEST_REDIS=1。
 
-本地首启专项测试使用独立临时项目。为测试进程设置 PR_TEST_FIRST_ADMIN=1 后运行 `uv run --locked pytest tests/integration/test_local_first_admin.py`。测试自行准备模拟凭据和临时配置，不使用当前开发库。
+本地首启、重启与旧库保护请按[当前版本安装测试](#当前版本安装测试)复测。
 
 ## 8. 医疗机构
 
@@ -343,3 +374,29 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ..\..\packages\contracts\admin-api\o
 名称去首尾空白后全局唯一，停用保留编码和名称，无删除接口。等级 null 代表未知或不适用，10 代表未定级。省市仅记录机构所在地，不校验行政隶属关系。后续导入必须重新校验启用状态，历史数据可查。联系人资料不得进入导入日志和训练数据。
 
 409 的业务码包括 `INSTITUTION_NAME_CONFLICT`、`INSTITUTION_DISABLED`、`INSTITUTION_CODE_EXHAUSTED`。并发创建遇到编码冲突时重新计算，最多三次，仍未成功返回 503。全量字段和枚举见导出的管理端 OpenAPI。
+
+## 当前版本安装测试
+
+从完整 Git 工作副本的 `apps/backend` 目录执行。只核对版本链时执行 `uv run --locked pytest tests/integration/test_release_install.py::test_release_revision`。当前唯一迁移头为 `20261221_01`，直接前序为 `20261218_03`。
+
+完整测试需要 Windows、PowerShell 7.7+、Git、uv 和 Docker Desktop 的 `desktop-linux` 本机上下文。先确认可以创建并清理临时容器、镜像和卷，在新终端执行以下命令。不要设置 `DOCKER_HOST`，无需提供数据库凭据或 Excel。
+
+```powershell
+$env:PR_TEST_RELEASE_INSTALL = '1'
+try {
+    uv run --locked pytest -v tests/integration/test_release_install.py
+} finally {
+    Remove-Item Env:PR_TEST_RELEASE_INSTALL
+}
+```
+
+根 Compose 和本地开发脚本分别使用随机项目。先验证默认端口，在根 Compose 临时副本中只改为动态回环端口，保留原 Host 和 Origin。检查空库首启、管理员、服务健康和保卷重建。仅在本次项目的空 ODS 库中回退到前序版本，检查启动被拒且表结构和管理员保持原样。根 Compose 还对比 API 在线契约与仓库 JSON，并通过 Nginx 检查页面、患者追溯脚本、验证码和未登录响应。
+
+另在 `apps/admin-web` 使用已安装的依赖运行 `pnpm api:check` 和 `pnpm typecheck`，检查工作树中的生成类型。历史专项 `PR_TEST_FIRST_ADMIN=1` 对应 `test_local_first_admin.py`，`PR_TEST_QUICKSTART=1` 对应 `test_quickstart.py`，均包含将 `20261218_03` 作为首启目标的断言。前端 `tests/ods5b/run.ts` 固定旧契约 `8AD5798D…C1C0A7D`。这些入口仅适合在对应历史基线上复现，当前安装测试不覆盖其全部故障注入和大文件场景。
+
+专项导入测试另需本地虚构样本。仓库不附带下列文件。缺少文件或摘要不符时无法原样复测，请勿以真实医疗数据替代。
+
+| 样本 | 指定方式 | SHA-256 |
+| --- | --- | --- |
+| T9 | 后端 `PR_TEST_ODS_SAMPLE` 指向样本绝对路径，历史前端 5B 脚本使用其写定的仓库外路径 | `2C8500120D6CE735560434C492E1BB3BA211F32ADC7F008B5CC3B29E9C758B0D` |
+| T28 | `ODS_TRACE_SAMPLE` 指向 5000 条虚构记录的样本绝对路径，供 `tests/integration/ods/ods_trace_sample.py` 使用 | `6BBD5FE1D5C2F2CAA2BC5599A163484A94A7F90F112590C1005373F9709E8DF5` |

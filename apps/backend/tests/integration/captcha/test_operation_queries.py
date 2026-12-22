@@ -60,6 +60,10 @@ async def test_history(env, monkeypatch):
         "medical_institutions.enable",
         "medical_institutions.disable",
         "ods.create_import_batch",
+        "ods.rescan_file",
+        "ods.retry_failed_rows",
+        "ods.void_file",
+        "ods.void_import_batch",
     }
     assert all(x["module_name"] and x["name"] for x in actions)
     first = await get(c, page_size=2)

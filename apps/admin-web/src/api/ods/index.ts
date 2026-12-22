@@ -49,7 +49,7 @@ export const getSummary = (s: globalThis.AbortSignal) =>
 export const getBatch = (id: string, s: globalThis.AbortSignal) =>
   detail('/api/v1/ods/import-batches/{batch_id}', id, check.batchDetail, s)
 export const getFile = (id: string, s: globalThis.AbortSignal) =>
-  detail('/api/v1/ods/files/{file_id}', id, check.fileDetail, s)
+  detail('/api/v1/ods/files/{file_id}', id, check.readableFile, s)
 export const getTask = (id: string, s: globalThis.AbortSignal) =>
   detail('/api/v1/ods/import-tasks/{task_id}', id, check.task, s)
 export const getSheet = (id: string, s: globalThis.AbortSignal) =>

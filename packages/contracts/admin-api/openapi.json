@@ -592,6 +592,19 @@
         "title": "BatchRow",
         "type": "object"
       },
+      "BlockReason": {
+        "enum": [
+          "ACTIVE_TASK",
+          "VOIDED",
+          "NO_ACTION",
+          "STRUCTURE_ERROR",
+          "ORIGINAL_INVALID",
+          "RESOURCE_LIMIT",
+          "CONTENT_CONFLICT",
+          "NOT_READY"
+        ],
+        "type": "string"
+      },
       "CaptchaImage": {
         "properties": {
           "captcha_id": {
@@ -870,6 +883,17 @@
       },
       "FileDetail": {
         "properties": {
+          "action_block_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前无法重新导入的原因"
+          },
           "batch_id": {
             "pattern": "^[1-9][0-9]{0,19}$",
             "title": "Batch Id",
@@ -919,6 +943,41 @@
             "pattern": "^[1-9][0-9]{0,19}$",
             "title": "Institution Id",
             "type": "string"
+          },
+          "latest_task_id": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新任务 ID，重新导入时用作前序条件",
+            "title": "Latest Task Id"
+          },
+          "patient_trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatientTrace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅在文件详情提供患者编号头时返回"
+          },
+          "recommended_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReimportAction"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "重试未解决的业务行或重新扫描原件"
           },
           "scan_complete": {
             "title": "Scan Complete",
@@ -1326,6 +1385,22 @@
             ],
             "title": "Current Sheet Name"
           },
+          "dispatch_error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DISPATCH_EXHAUSTED",
+                  "WAITING_TIMEOUT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "未领取即终止的原因，分别为投递次数耗尽、等待超时，其他情况为空",
+            "title": "Dispatch Error Code"
+          },
           "failed_rows": {
             "minimum": 0.0,
             "title": "Failed Rows",
@@ -1352,6 +1427,19 @@
             "pattern": "^[1-9][0-9]{0,19}$",
             "title": "Id",
             "type": "string"
+          },
+          "next_dispatch_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "等待任务的下一次投递或检查时间，未纳管或已离开等待时为空",
+            "title": "Next Dispatch At"
           },
           "parent_task_id": {
             "anyOf": [
@@ -3037,6 +3125,160 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PatientDomain": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "data_domain": {
+            "title": "Data Domain",
+            "type": "string"
+          },
+          "matched_count": {
+            "description": "本域可查询工作表的已匹配行数之和",
+            "minimum": 0.0,
+            "title": "Matched Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data_domain",
+          "matched_count",
+          "complete"
+        ],
+        "title": "PatientDomain",
+        "type": "object"
+      },
+      "PatientSheet": {
+        "properties": {
+          "data_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Domain"
+          },
+          "first_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "有匹配时用于明细第一页，重新统计后替换",
+            "title": "First Cursor"
+          },
+          "matched_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不可查询时为 null，可查询但未匹配为 0",
+            "title": "Matched Count"
+          },
+          "queryable": {
+            "title": "Queryable",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不可查询的原因",
+            "title": "Reason"
+          },
+          "sheet_id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "title": "Sheet Id",
+            "type": "string"
+          },
+          "sheet_name": {
+            "title": "Sheet Name",
+            "type": "string"
+          },
+          "sheet_no": {
+            "minimum": 1.0,
+            "title": "Sheet No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sheet_id",
+          "sheet_no",
+          "sheet_name",
+          "data_domain",
+          "queryable",
+          "matched_count",
+          "reason",
+          "first_cursor"
+        ],
+        "title": "PatientSheet",
+        "type": "object"
+      },
+      "PatientTrace": {
+        "properties": {
+          "complete": {
+            "description": "为 false 时，仅代表当前可查询部分",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "domains": {
+            "description": "按已知域首次出现顺序汇总",
+            "items": {
+              "$ref": "#/components/schemas/PatientDomain"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "matched_total": {
+            "description": "只计当前文件已保存且匹配的业务行，不去重",
+            "minimum": 0.0,
+            "title": "Matched Total",
+            "type": "integer"
+          },
+          "sheets": {
+            "description": "按原表顺序，含零匹配和不可查询的业务表",
+            "items": {
+              "$ref": "#/components/schemas/PatientSheet"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matched_total",
+          "complete",
+          "warnings",
+          "sheets",
+          "domains"
+        ],
+        "title": "PatientTrace",
+        "type": "object"
+      },
       "RawRow": {
         "properties": {
           "id": {
@@ -3265,6 +3507,13 @@
         ],
         "title": "Registration",
         "type": "object"
+      },
+      "ReimportAction": {
+        "enum": [
+          "RETRY_FAILED_ROWS",
+          "RESCAN"
+        ],
+        "type": "string"
       },
       "RejectedFile": {
         "properties": {
@@ -6432,6 +6681,7 @@
     },
     "/api/v1/ods/files/{file_id}": {
       "get": {
+        "description": "提供 X-ODS-Patient-No 时返回当前文件的 patient_trace。仅统计已保存业务行，不可查工作表数量为 null。作废历史仍可查，完整性与作废状态分别判断。",
         "operationId": "get_ods_file",
         "parameters": [
           {
@@ -6442,6 +6692,24 @@
               "pattern": "^[1-9][0-9]{0,19}$",
               "title": "File Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+            "in": "header",
+            "name": "X-ODS-Patient-No",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+              "title": "X-Ods-Patient-No"
             }
           }
         ],
@@ -6646,6 +6914,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "expected_latest_task_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Latest Task Id"
+            }
+          },
+          {
             "description": "当前会话的 csrf_token",
             "in": "header",
             "name": "X-CSRF-Token",
@@ -6761,6 +7046,23 @@
               "pattern": "^[1-9][0-9]{0,19}$",
               "title": "File Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_latest_task_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Latest Task Id"
             }
           },
           {
@@ -8619,7 +8921,7 @@
     },
     "/api/v1/ods/sheets/{sheet_id}/records": {
       "get": {
-        "description": "按原行号升序。起始行含本行，不能与游标同时指定。游标绑定工作表、选列和数据版本，条件改变时重新开始，数据变更导致游标失效时返回 409。next_cursor 为空表示结束。不选列时返回所有列。选列按原列号升序返回 columns 和 raw_data，表头与合并区域始终使用完整原表坐标。",
+        "description": "按原行号升序。起始行含本行，不能与游标同时指定。游标绑定工作表、选列和数据版本，条件改变时重新开始，数据变更导致游标失效时返回 409。next_cursor 为空表示结束。不选列时返回所有列。选列按原列号升序返回 columns 和 raw_data，表头与合并区域始终使用完整原表坐标。患者模式须同时提供 X-ODS-File-Id、X-ODS-Patient-No 和当前会话内该表的 first_cursor 或 next_cursor。首次可选列，续页保持选列。文件或数据版本变化时返回 409 ODS_CURSOR_EXPIRED，重新统计。条件不匹配返回 422，非本文件业务表返回 404。",
         "operationId": "list_ods_raw_records",
         "parameters": [
           {
@@ -8708,6 +9010,43 @@
               ],
               "description": "重复参数，例如 column_nos=3&column_nos=1。列号不可重复。",
               "title": "Column Nos"
+            }
+          },
+          {
+            "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+            "in": "header",
+            "name": "X-ODS-Patient-No",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+              "title": "X-Ods-Patient-No"
+            }
+          },
+          {
+            "description": "患者模式下当前文件 ID",
+            "in": "header",
+            "name": "X-ODS-File-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "患者模式下当前文件 ID",
+              "title": "X-Ods-File-Id"
             }
           }
         ],

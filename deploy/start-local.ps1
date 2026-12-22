@@ -172,9 +172,18 @@ switch ($Action) {
         Write-Host "API http://127.0.0.1:$Port/api/v1/health/ready"
     }
     'migrate' { Invoke-LocalStack run --rm --no-deps -T api alembic upgrade head }
-    'restart-worker' { Invoke-LocalStack restart worker operation-log-worker }
+    'restart-worker' { Invoke-LocalStack restart worker operation-log-worker ods-worker ods-recovery }
     'probe' { Invoke-LocalStack exec -T api python -c 'from app.workers.celery_app import probe; print(probe.delay().id)' }
     'verify' {
+        $services = (Invoke-LocalStack ps --format json) -split '\r?\n' | ConvertFrom-Json
+        foreach ($role in 'worker','operation-log-worker','ods-worker','ods-recovery') {
+            $current = @($services | Where-Object Service -eq $role)
+            if ($current.Count -ne 1 -or $current[0].State -ne 'running' -or $current[0].Health -ne 'healthy') {
+                throw "$role is missing or unhealthy. Check status and logs."
+            }
+        }
+        Invoke-LocalStack exec -T api sh -ec 'cd "$ODS_STORAGE_ROOT"; test -w . && test -x .'
+        Invoke-LocalStack exec -T ods-worker sh -ec 'cd "$ODS_STORAGE_ROOT"; test -r . && test -x . && test ! -w .'
         $address = "http://127.0.0.1:$Port/api/v1"
         $ready = Invoke-RestMethod "$address/health/ready" -TimeoutSec 10
         if ($ready.data.database -ne 'ok') { throw 'Database is not ready.' }
@@ -185,7 +194,7 @@ switch ($Action) {
         for ($attempt = 0; $attempt -lt 10; $attempt++) {
             $recent = Invoke-LocalStack logs --no-color --tail 100 worker
             if ($recent.Contains("backend.probe[$id] succeeded")) {
-                Write-Host "Database, captcha and Celery probe $id passed."
+                Write-Host "Database, captcha, Celery probe $id, worker health and ODS storage permissions passed."
                 return
             }
             Start-Sleep -Seconds 1
@@ -193,7 +202,7 @@ switch ($Action) {
         throw "Worker did not report completion of $id."
     }
     'status' { Invoke-LocalStack ps }
-    'logs' { Invoke-LocalStack logs --tail 60 api worker operation-log-worker }
+    'logs' { Invoke-LocalStack logs --tail 60 api worker operation-log-worker ods-worker ods-recovery }
     'down' { Invoke-LocalStack down }
 }
 } finally {

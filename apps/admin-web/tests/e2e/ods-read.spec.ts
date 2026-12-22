@@ -188,3 +188,53 @@ test('工作表详情暂无表头，按记录响应的 40 列表头分组、搜�
   await expect(page.locator('.hit')).toHaveText('原值37')
   await expect(page.getByRole('button', { name: '选列 1 / 40' })).toBeVisible()
 })
+
+test('ODS_CURSOR_EXPIRED 自动回首页，丢弃旧定位、游标栈，保留非连续选列', async ({ page }) => {
+  const requests: URL[] = []
+  let expired = false
+  await page.route('**/sheets/41/records?*', (r) => {
+    const u = new URL(r.request().url())
+    requests.push(u)
+    if (u.searchParams.has('cursor') && !expired) {
+      expired = true
+      return failure(r, 409, 'ODS_CURSOR_EXPIRED')
+    }
+    return r.fallback()
+  })
+  await page.goto('/ods?batch=' + exampleId + '&file=31&view=raw&sheet=41&row=28&col=5')
+  await expect(page.getByText(/第 28 行未返回原始记录/)).toBeVisible()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('选列 8 / 8').click()
+  await button('清空').click()
+  await page.getByLabel(/列 7 评分/).check()
+  await page.getByLabel(/列 5 评分/).check()
+  await button('应用选列').click()
+  const grid = page.getByLabel('原始记录', { exact: true })
+  await expect(grid.locator('tbody tr').first().locator('td')).toHaveCount(2)
+  await button('下一页').click()
+  await expect.poll(() => expired).toBe(true)
+  await expect(grid.getByRole('rowheader', { name: '3', exact: true })).toBeVisible()
+  await expect(page.locator('main')).toContainText(/第一页|首页/)
+  await expect(button('上一页')).toBeDisabled()
+  await expect(page.locator('.located')).toHaveCount(0)
+  const last = requests.at(-1)!.searchParams
+  expect(last.has('cursor')).toBe(false)
+  expect(last.has('start_row')).toBe(false)
+  expect(last.getAll('column_nos')).toEqual(['5', '7'])
+  expect(requests.filter((u) => u.searchParams.has('cursor'))).toHaveLength(1)
+})
+
+test('首页也拒绝时停止自动重查，避免游标失效循环', async ({ page }) => {
+  await page.goto('/ods?file=31&view=raw&sheet=41')
+  const grid = page.getByLabel('原始记录', { exact: true })
+  await expect(grid.getByRole('rowheader', { name: '3', exact: true })).toBeVisible()
+  const requests: URL[] = []
+  await page.route('**/sheets/41/records?*', (r) => {
+    requests.push(new URL(r.request().url()))
+    return failure(r, 409, 'ODS_CURSOR_EXPIRED')
+  })
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect.poll(() => requests.length).toBe(2)
+  await expect(page.getByRole('alert').getByRole('button', { name: /重试|重新查询/ })).toBeVisible()
+  expect(requests.map((r) => r.searchParams.has('cursor'))).toEqual([true, false])
+})

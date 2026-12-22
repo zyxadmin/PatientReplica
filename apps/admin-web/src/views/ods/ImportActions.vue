@@ -1,126 +1,205 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, onMounted } from 'vue'
 import { ElButton } from 'element-plus'
 import AppDialog from '@/components/common/AppDialog.vue'
-import type { Schema } from '@/api/ods'
-import { actionsEnabled } from '@/api/ods/availability'
-import { invalidate, startTask, type TaskAction } from '@/api/ods/write'
+import { listTasks, type Schema } from '@/api/ods'
+import { enabled } from '@/api/ods/availability'
+import { blockReasons } from '@/api/ods/validate'
+import { startTask, type TaskAction, type VoidResult } from '@/api/ods/write'
+import { voidState, isFile } from './voiding'
+import VoidAction from './VoidAction.vue'
+import { RequestError } from '@/utils/request'
+import { useAuthStore } from '@/stores/useAuthStore'
 import TaskDetail from './TaskDetail.vue'
 import { useWrite } from './write'
-const props = defineProps<{ item: Schema['BatchDetail'] | Schema['FileDetail'] }>()
-const emit = defineEmits<{ refresh: []; history: [] }>()
-const file = computed(() => ('file_name' in props.item ? props.item : null))
-const name = computed(() =>
-  'file_name' in props.item ? props.item.file_name : props.item.batch_name || props.item.batch_no,
-)
-const disabled = computed(
-  () =>
-    !actionsEnabled ||
-    busy.value ||
-    props.item.status < 2 ||
-    props.item.status === 6 ||
-    !!file.value?.voided_at,
-)
-const action = ref<TaskAction | 'void'>('void'),
-  reason = ref(''),
-  open = ref(false),
-  accepted = ref('')
+import { useRead } from './read'
+import { pendingFor } from './reimport'
+type FileDetail = Schema['FileDetail']
+const props = defineProps<{
+  item: FileDetail
+  disabled: boolean
+  reload: () => Promise<FileDetail | undefined>
+}>()
+const emit = defineEmits<{
+  accepted: [task: Schema['ImportTask']]
+  refresh: []
+  disposition: [file?: FileDetail]
+}>()
+function disposition(result?: VoidResult) {
+  message.value = ''
+  emit('disposition', result && isFile(result) ? result : undefined)
+}
 const { submit, busy, error, unknown, clear } = useWrite()
-const label = computed(() =>
-  action.value === 'retry'
-    ? '重试失败行'
-    : action.value === 'rescan'
-      ? '整文件重扫'
-      : file.value
-        ? '作废文件'
-        : '整批作废',
+const history = useRead<Awaited<ReturnType<typeof listTasks>>>()
+const pending = pendingFor(useAuthStore().user!)
+const voids = voidState(useAuthStore().user!)
+const fileId = props.item.id
+const checking = ref(false)
+const open = ref(false)
+const accepted = ref('')
+const message = ref('')
+const action = { RETRY_FAILED_ROWS: 'retry', RESCAN: 'rescan' } satisfies Record<
+  Schema['ReimportAction'],
+  TaskAction
+>
+function suggestion(f: FileDetail) {
+  if (f.voided_at) return { reason: blockReasons.VOIDED }
+  if (f.action_block_reason) return { reason: blockReasons[f.action_block_reason] }
+  if (!f.recommended_action || !f.latest_task_id)
+    return { reason: '未提供完整处理建议，暂时无法重新导入。' }
+  const type = action[f.recommended_action]
+  if (!enabled[type]) return { reason: '当前环境暂未开放此类重新导入。' }
+  return { type, latest: f.latest_task_id }
+}
+const current = computed(() => suggestion(props.item))
+const confirmation = shallowRef<{ type: TaskAction; latest: string }>()
+const unavailable = computed(
+  () =>
+    props.disabled ||
+    busy.value ||
+    checking.value ||
+    open.value ||
+    voids.conflict(props.item) ||
+    pending.has(fileId) ||
+    !current.value.type,
 )
-const tracked = ref(false)
-function begin(type: typeof action.value) {
-  if (disabled.value) return
-  action.value = type
-  accepted.value = ''
-  reason.value = ''
-  tracked.value = false
+async function begin() {
+  if (unavailable.value) return
+  checking.value = true
   clear()
+  message.value = accepted.value = ''
+  const file = await props.reload()
+  checking.value = false
+  if (!file) return
+  const next = suggestion(file)
+  if (!next.type) return
+  confirmation.value = next
   open.value = true
 }
-watch(open, (v) => {
-  if (!v && (tracked.value || unknown.value)) emit('refresh')
-})
-async function confirm() {
-  if (disabled.value || !open.value || accepted.value || unknown.value) return
-  const id = props.item.id
-  if (action.value === 'void') {
-    if (!reason.value.trim()) return
-    const result = await submit((s) =>
-      invalidate(file.value ? 'file' : 'batch', id, reason.value, s),
-    )
-    if (result) {
-      tracked.value = true
-      open.value = false
-    }
+async function reconcile(manual = false) {
+  const previous = pending.get(fileId)
+  if (!previous || checking.value) return
+  checking.value = true
+  const page = await history.run((s) => listTasks(fileId, { page: 1, page_size: 20 }, s))
+  const file = page && (await props.reload())
+  checking.value = false
+  if (
+    !file ||
+    !page ||
+    !file.latest_task_id ||
+    !page.items.some((t) => t.id === file.latest_task_id)
+  ) {
+    message.value = '暂时无法核实提交结果，请稍后重新核对。'
     return
   }
-  const type = action.value
-  const task = await submit((s) => startTask(type, id, s))
-  if (task) {
-    accepted.value = task.id
-    tracked.value = true
+  const match = page.items.find(
+    (t) =>
+      t.parent_task_id === previous.latest &&
+      t.task_type === (previous.type === 'retry' ? 1 : 2) &&
+      t.id !== previous.latest,
+  )
+  if (file.latest_task_id !== previous.latest) {
+    pending.delete(fileId)
+    message.value = match
+      ? '历史中查到相关任务 ' + match.id + '，请核对任务进度。'
+      : '任务已变更，请核对最新记录。'
+  } else if (manual && !match) {
+    pending.delete(fileId)
+    message.value = '重新核对后暂未查到新任务，请确认历史记录后再操作。'
+  } else message.value = '提交结果未知，暂未查到对应任务，请稍后重新核对。'
+}
+onMounted(() => {
+  if (pending.has(fileId)) void reconcile()
+})
+async function confirm() {
+  const plan = confirmation.value
+  if (!open.value || busy.value || !plan || pending.has(fileId)) return
+  if (
+    props.disabled ||
+    voids.conflict(props.item) ||
+    current.value.latest !== plan.latest ||
+    current.value.type !== plan.type
+  ) {
+    open.value = false
+    message.value = '文件状态已变化，请刷新后重新确认。'
+    return
   }
-  if (task || unknown.value) emit('history')
+  // 即使导航中断请求，也保留本次会话的只读核对标记。
+  pending.set(fileId, { ...plan, batchId: props.item.batch_id })
+  let conflict = false
+  const task = await submit(
+    (s) => startTask(plan.type, fileId, s, plan.latest),
+    (e) => {
+      conflict = e instanceof RequestError && e.status === 409
+    },
+  )
+  confirmation.value = undefined
+  if (task) {
+    pending.delete(fileId)
+    accepted.value = task.id
+    emit('accepted', task)
+  } else {
+    open.value = false
+    if (unknown.value) {
+      message.value = error.value
+      await reconcile()
+    } else if (error.value) {
+      pending.delete(fileId)
+      message.value = error.value
+      if (conflict) emit('refresh')
+    }
+  }
 }
 </script>
 <template>
-  <div class="line">
-    <small v-if="!actionsEnabled">{{ file ? '重试、重扫和作废' : '整批作废' }}暂未开放</small>
-    <template v-if="file">
-      <ElButton :disabled="disabled || !file.failed_rows" @click="begin('retry')"
-        >重试失败行</ElButton
+  <div class="spread reimport">
+    <div>
+      <p v-if="message" role="alert" class="line">
+        {{ message }}
+        <ElButton v-if="pending.has(fileId)" :loading="checking" @click="reconcile(true)"
+          >重新核对</ElButton
+        >
+      </p>
+      <p
+        v-if="current.reason && !(disabled && item.action_block_reason === 'ACTIVE_TASK')"
+        class="note"
       >
-      <ElButton :disabled="disabled" @click="begin('rescan')">整文件重扫</ElButton>
-    </template>
-    <ElButton :disabled="disabled" type="danger" plain @click="begin('void')">{{
-      file ? '作废文件' : '整批作废'
-    }}</ElButton>
+        {{ current.reason }}
+      </p>
+      <p v-else-if="current.type && !unavailable" class="note">
+        文件处理建议 · {{ current.type === 'retry' ? '仅补录失败行' : '重新扫描原始文件' }}
+      </p>
+    </div>
+    <div class="line">
+      <ElButton type="primary" :disabled="unavailable" :loading="checking" @click="begin"
+        >重新导入</ElButton
+      >
+      <VoidAction
+        :item="item"
+        :disabled="disabled || checking || busy || open"
+        @changed="disposition"
+      />
+    </div>
   </div>
-  <AppDialog v-model="open" :title="accepted ? '任务进度' : label" :locked="busy">
+  <AppDialog v-model="open" :title="accepted ? '任务进度' : '确认重新导入'" :locked="busy">
     <div class="ods ods-info">
-      <p>{{ name }} · 编号 {{ item.id }}</p>
+      <p>{{ item.file_name }} · 文件编号 {{ fileId }}</p>
       <template v-if="accepted">
-        <p>已受理，请查看任务进度。</p>
-        <TaskDetail v-if="open" :file="item.id" :id="accepted" />
+        <p role="status">任务已受理，请查看执行进度。</p>
+        <TaskDetail v-if="open" :file="fileId" :id="accepted" />
       </template>
-      <template v-else-if="action === 'void'">
-        <p>
-          {{
-            file ? '该文件' : '批次下所有有效文件'
-          }}将从有效统计中移除。保留历史记录，本操作无法撤销。
+      <template v-else-if="confirmation">
+        <p v-if="confirmation.type === 'retry'">
+          本次仅补录尚未成功导入的失败行，保留已成功导入的数据。
         </p>
-        <label class="field"
-          >作废原因<input
-            v-model="reason"
-            required
-            maxlength="255"
-            :disabled="busy || unknown"
-            placeholder="请说明原因，最多 255 字"
-        /></label>
+        <p v-else>本次将重新扫描整个原始文件，补全未导入的数据，保留已成功导入的记录。</p>
+        <p>确认后将创建新任务，可在导入任务历史中查看进度。</p>
       </template>
-      <p v-else-if="action === 'retry'">仅重试未解决的失败行，不覆盖已成功记录。将创建新任务。</p>
-      <p v-else>重新扫描完整文件，核验已存行并保留原值。将创建新任务。</p>
-      <p v-if="error" role="alert">{{ error }}</p>
     </div>
     <template #footer>
-      <ElButton :disabled="busy" @click="open = false">{{
-        accepted || unknown ? '关闭' : '取消'
-      }}</ElButton>
-      <ElButton
-        v-if="!accepted && !unknown"
-        :type="action === 'void' ? 'danger' : 'primary'"
-        :loading="busy"
-        :disabled="busy || (action === 'void' && !reason.trim())"
-        @click="confirm"
-        >确认{{ label }}</ElButton
+      <ElButton :disabled="busy" @click="open = false">{{ accepted ? '关闭' : '取消' }}</ElButton>
+      <ElButton v-if="confirmation" type="primary" :loading="busy" :disabled="busy" @click="confirm"
+        >确认重新导入</ElButton
       >
     </template>
   </AppDialog>

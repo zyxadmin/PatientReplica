@@ -137,7 +137,7 @@ function exit() {
     @closed="reset"
   >
     <div v-if="open" class="ods upload-form">
-      <TaskDetail v-if="task" :file="task.file_id" :id="task.task_id" />
+      <TaskDetail v-if="task" :file="task.file_id" :id="task.task_id" @finished="emit('changed')" />
       <p v-else-if="discard">
         关闭将清除已选文件、表单和本次重放信息。{{
           unknown ? '提交结果尚未确认，请先核实批次记录。' : ''

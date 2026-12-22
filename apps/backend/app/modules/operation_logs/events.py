@@ -56,6 +56,10 @@ MODULES = {
     "ods": "原始数据管理",
 }
 ODS_CREATE_BATCH = "ods.create_import_batch"
+ODS_RESCAN_FILE = "ods.rescan_file"
+ODS_RETRY_FAILED_ROWS = "ods.retry_failed_rows"
+ODS_VOID_FILE = "ods.void_file"
+ODS_VOID_BATCH = "ods.void_import_batch"
 LOGIN = "auth.login"
 LOGOUT = "auth.logout"
 CREATE = "admin_users.create"
@@ -85,6 +89,10 @@ DEFINITIONS = _catalog(
     Definition(INSTITUTION_ENABLE, "medical_institutions", "启用医疗机构", InstitutionSnapshot),
     Definition(INSTITUTION_DISABLE, "medical_institutions", "停用医疗机构", InstitutionSnapshot),
     Definition(ODS_CREATE_BATCH, "ods", "创建导入批次"),
+    Definition(ODS_RESCAN_FILE, "ods", "重新扫描原件"),
+    Definition(ODS_RETRY_FAILED_ROWS, "ods", "重试失败行"),
+    Definition(ODS_VOID_FILE, "ods", "作废文件"),
+    Definition(ODS_VOID_BATCH, "ods", "作废导入批次"),
 )
 
 

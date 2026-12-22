@@ -7,29 +7,34 @@ export function useRead<T>() {
     data = shallowRef<T>(),
     error = ref(''),
     loading = ref(false),
-    conflict = ref(false)
+    conflict = ref(false),
+    cursorExpired = ref(false)
   let controller: AbortController | undefined
-  function clear() {
+  function clear(retain = false) {
     controller?.abort()
     controller = undefined
-    data.value = undefined
+    if (!retain) data.value = undefined
     error.value = ''
-    loading.value = conflict.value = false
+    loading.value = conflict.value = cursorExpired.value = false
   }
   onBeforeUnmount(clear)
-  async function run(fetch: (signal: AbortSignal) => Promise<T>) {
-    clear()
+  async function run(fetch: (signal: AbortSignal) => Promise<T>, retain = false) {
+    clear(retain)
     const current = (controller = new AbortController())
     loading.value = true
     try {
       const result = await auth.authorized((_, session) =>
         fetch(AbortSignal.any([session, current.signal])),
       )
-      if (current === controller) data.value = result
+      if (current === controller) {
+        data.value = result
+        return result
+      }
     } catch (e) {
       if (current !== controller || !auth.user) return
       const err = e instanceof RequestError ? e : null
       conflict.value = err?.status === 409
+      cursorExpired.value = conflict.value && err?.code === 'ODS_CURSOR_EXPIRED'
       const text =
         err?.status === 503 && err.code === 'ODS_NOT_READY'
           ? '原始数据服务尚未就绪'
@@ -45,7 +50,7 @@ export function useRead<T>() {
       if (current === controller) loading.value = false
     }
   }
-  return { run, clear, data, loading, error, conflict }
+  return { run, clear, data, loading, error, conflict, cursorExpired }
 }
 export const states = ['等待中', '处理中', '成功', '部分成功', '失败', '无数据', '全部作废']
 export const taskTypes = ['首次导入', '失败行重试', '整文件重扫']

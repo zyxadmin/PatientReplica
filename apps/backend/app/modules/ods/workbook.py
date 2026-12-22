@@ -1,7 +1,7 @@
 """Incremental OOXML reader. Never extract archive paths or follow external links."""
 
 import posixpath
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import cast
 from xml.etree.ElementTree import Element, XMLPullParser
@@ -41,6 +41,8 @@ class Tab:
 def elements(book: ZipFile, path: str, tags: set[str]) -> Iterator[Element]:
     parser = XMLPullParser(events=("start", "end"))
     stack: list[Element] = []
+    retained = 0
+    matches: dict[str, bool] = {}
     tail = b""
     with book.open(path) as stream:
         while data := stream.read(65536):
@@ -49,16 +51,18 @@ def elements(book: ZipFile, path: str, tags: set[str]) -> Iterator[Element]:
             tail = data[-10:]
             parser.feed(data)
             for event, node in cast(Iterator[tuple[str, Element]], parser.read_events()):
+                if node.tag not in matches:
+                    matches[node.tag] = node.tag.rsplit("}", 1)[-1] in tags
+                selected = matches[node.tag]
                 if event == "start":
                     stack.append(node)
+                    retained += selected
                     continue
                 stack.pop()
-                if node.tag.rsplit("}", 1)[-1] in tags:
+                if selected:
+                    retained -= 1
                     yield node
-                    if stack:
-                        stack[-1].remove(node)
-                    node.clear()
-                elif not any(a.tag.rsplit("}", 1)[-1] in tags for a in stack):
+                if selected or not retained:
                     if stack:
                         stack[-1].remove(node)
                     node.clear()
@@ -73,7 +77,10 @@ def target(base: str, value: str) -> str:
 
 
 class Workbook:
-    def __init__(self, book: ZipFile, expanded: int, shared: int):
+    def __init__(
+        self, book: ZipFile, expanded: int, shared: int, progress: Callable[[], None] | None = None
+    ):
+        self.progress = progress
         self.book = book
         entries = book.infolist()
         if sum(i.file_size for i in entries) > expanded:
@@ -101,7 +108,10 @@ class Workbook:
             elif kind == "sharedStrings":
                 if book.getinfo(part).file_size > shared:
                     raise ResourceLimit
-                self.strings = [cells.rich(si) for si in elements(book, part, {"si"})]
+                for si in elements(book, part, {"si"}):
+                    if self.progress:
+                        self.progress()
+                    self.strings.append(cells.rich(si))
             elif kind == "styles":
                 formats = dict(BUILTIN_FORMATS)
                 for item in elements(book, part, {"numFmt", "cellXfs"}):
@@ -123,11 +133,16 @@ class Workbook:
                     raise ValueError("Invalid sheet")
                 self.tabs.append(Tab(title, parts[ref]))
 
-    def rows(self, tab: Tab, scan: bool = False) -> Iterator[Row]:
+    def rows(
+        self, tab: Tab, scan: bool = False, *, targets: set[int] | None = None
+    ) -> Iterator[Row]:
         shared: dict[str, tuple[str, str]] = {}
+        columns: list[str] = []
         last = 0
         width = 0 if scan else len(tab.headers[-1])
         for node in elements(self.book, tab.part, {"row", "mergeCell"}):
+            if self.progress:
+                self.progress()
             if node.tag.endswith("mergeCell"):
                 if scan:
                     area = node.attrib["ref"]
@@ -143,11 +158,33 @@ class Workbook:
             if not last < number <= 1048576:
                 raise ValueError("Invalid row")
             last = number
+            if targets is not None and number not in targets:
+                # Prior inspection validated the identical original. Only a shared formula
+                # master can affect a later target. Keep its normal decoding and address.
+                if not any(
+                    child.get("t") == "shared"
+                    and child.text
+                    and child.tag.rsplit("}", 1)[-1] == "f"
+                    for cell in node
+                    for child in cell
+                ):
+                    continue
             if scan and number > (1 if tab.dictionary else 2):
                 # Reject unnamed nonempty columns before persisting any records for this sheet.
                 header_width = len(tab.headers[-1])
-                for offset, source in enumerate(node.findall("{*}c"), 1):
+                if not columns:
+                    columns = [layout.letters(i) for i in range(1, header_width + 1)]
+                offset = 0
+                for source in node:
+                    if source.tag.rsplit("}", 1)[-1] != "c":
+                        continue
+                    offset += 1
                     ref = source.get("r")
+                    # Dense sequential references are already known to be inside the header.
+                    if offset <= header_width and (
+                        not ref or ref == f"{columns[offset - 1]}{number}"
+                    ):
+                        continue
                     position = layout.coordinate(ref)[0] if ref else offset
                     if position > header_width and any(
                         source.find("{*}" + k) is not None for k in ("f", "is", "v")
@@ -182,7 +219,8 @@ class Workbook:
                 raise ValueError("Data beyond header")
             if width:
                 values = values[:width] + [None] * max(0, width - len(values))
-            yield Row(number, values, meta)
+            if targets is None or number in targets:
+                yield Row(number, values, meta)
 
     def inspect(self) -> bool:
         for tab in self.tabs:

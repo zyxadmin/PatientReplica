@@ -13,6 +13,10 @@ ACTIONS = {
     "medical_institutions.enable": ("medical_institutions", "启用医疗机构"),
     "medical_institutions.disable": ("medical_institutions", "停用医疗机构"),
     "ods.create_import_batch": ("ods", "创建导入批次"),
+    "ods.rescan_file": ("ods", "重新扫描原件"),
+    "ods.retry_failed_rows": ("ods", "重试失败行"),
+    "ods.void_file": ("ods", "作废文件"),
+    "ods.void_import_batch": ("ods", "作废导入批次"),
 }
 INSTITUTION = {
     "id": "18446744073709551615",
@@ -40,7 +44,7 @@ def test_wire_contract():
     from app.modules.operation_logs.events import DEFINITIONS, Event
 
     assert {d.action: (d.module, d.name) for d in DEFINITIONS.values()} == ACTIONS
-    assert len(DEFINITIONS) == 9
+    assert len(DEFINITIONS) == 13
     for action in ACTIONS:
         assert DEFINITIONS[action].record_failure is False
         details = DETAILS if action == "admin_users.create" else None

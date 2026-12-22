@@ -242,6 +242,26 @@ def check_ods(document: dict[str, Any]) -> None:
             models[403] = models[409] = "ErrorResponse"
         if result == "RecordPage":
             models[409] = "ErrorResponse"
+        if name in ("get_ods_file", "list_ods_raw_records"):
+            parameters = op["parameters"]
+            expected_headers = {"X-ODS-Patient-No"}
+            if name == "list_ods_raw_records":
+                expected_headers.add("X-ODS-File-Id")
+            optional = {
+                p["name"] for p in parameters if p["in"] == "header" and not p.get("required")
+            }
+            if optional != expected_headers:
+                raise ValueError(f"Invalid patient trace headers: {name}")
+            queries = {p["name"] for p in parameters if p["in"] == "query"}
+            if queries != (
+                {"cursor", "limit", "column_nos", "start_row"}
+                if name == "list_ods_raw_records"
+                else set()
+            ):
+                raise ValueError(f"Unexpected ODS query parameters: {name}")
+            detail = document["components"]["schemas"]["FileDetail"]
+            if "patient_trace" not in detail["properties"] or "patient_trace" in detail["required"]:
+                raise ValueError("Missing optional patient trace")
         if result == "UploadReceipt":
             models.update({409: "UploadConflict", 413: "ErrorResponse", 422: "UploadInvalid"})
             body = op["requestBody"]

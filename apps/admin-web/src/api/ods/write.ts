@@ -1,7 +1,8 @@
 import type { operations } from '@/types/generated/openapi'
 import { isRecord, request, RequestError } from '@/utils/request'
 import { mockMode, path } from './index'
-import { actionsEnabled } from './availability'
+import { url } from '@/utils/query'
+import { enabled } from './availability'
 import { batchDetail, fileDetail, odsId, task, type Schema, type Guard } from './validate'
 type Create = operations['create_ods_import_batch']
 type Multipart = Create['requestBody']['content']['multipart/form-data']
@@ -116,58 +117,84 @@ export async function upload(
   return result.data
 }
 export type TaskAction = 'retry' | 'rescan'
-export function requireActions() {
-  if (!actionsEnabled) throw new RequestError('该操作暂未开放', 'ODS_NOT_READY', 503)
-}
 export async function startTask(
   action: TaskAction,
   id: string,
-  { csrf, signal, lifetime }: Session,
+  { csrf, signal }: Session,
+  latest: string,
 ) {
-  requireActions()
+  if (enabled[action] !== true) throw new RequestError('该操作暂未开放', 'ODS_NOT_READY', 503)
+  if (!odsId(latest)) throw new RequestError('前序任务无效', 'INVALID_INPUT', 422)
   const target = path(
     action === 'retry'
       ? '/api/v1/ods/files/{file_id}/retry-failed-rows'
       : '/api/v1/ods/files/{file_id}/rescan',
     id,
   )
-  if (import.meta.env.DEV && mockMode)
-    return (await import('./preview')).start(action, id, { csrf, signal, lifetime })
+  const query = { expected_latest_task_id: latest } satisfies NonNullable<
+    operations['retry_ods_failed_rows' | 'rescan_ods_file']['parameters']['query']
+  >
   const response = await request.json(
-    { method: 'post', path: target, csrf, signal },
+    { method: 'post', path: url(target, query), csrf, signal },
     202,
     envelope(
       (v): v is Schema['ImportTask'] =>
-        task(v) && v.file_id === id && v.task_type === (action === 'retry' ? 1 : 2),
+        task(v) &&
+        v.file_id === id &&
+        v.task_type === (action === 'retry' ? 1 : 2) &&
+        v.parent_task_id === latest &&
+        v.id !== latest,
     ),
   )
   return response.data
 }
+export type VoidScope = 'file' | 'batch'
+export type VoidResult = Schema['FileDetail'] | Schema['BatchDetail']
+type VoidRequest = operations[
+  'void_ods_file' | 'void_ods_import_batch']['requestBody']['content']['application/json']
+
+export function reasonLength(value: string) {
+  return Array.from(value.trim()).length
+}
 export async function invalidate(
-  scope: 'file' | 'batch',
+  scope: VoidScope,
   id: string,
   reason: string,
   session: Session,
-) {
-  requireActions()
+): Promise<VoidResult> {
+  if ((scope !== 'file' && scope !== 'batch') || !enabled[scope])
+    throw new RequestError('作废暂未开放', 'ODS_NOT_READY', 503)
+  const length = reasonLength(reason)
+  if (!odsId(id) || !length || length > 255)
+    throw new RequestError('作废参数无效', 'INVALID_INPUT', 422)
+  const body = { void_reason: reason.trim() } satisfies VoidRequest
+  if (import.meta.env.DEV && mockMode)
+    return (await import('./preview')).voidPreview(scope, id, body.void_reason, session)
   const target = path(
     scope === 'file'
       ? '/api/v1/ods/files/{file_id}/void'
       : '/api/v1/ods/import-batches/{batch_id}/void',
     id,
   )
-  const body: Schema['OdsVoid'] = { void_reason: reason.trim() }
-  if (!body.void_reason || body.void_reason.length > 255)
-    throw new RequestError('作废原因无效', 'INVALID_INPUT', 422)
-  if (import.meta.env.DEV && mockMode)
-    return (await import('./preview')).invalidate(scope, id, body.void_reason, session)
   const response = await request.json(
     { method: 'post', path: target, body, csrf: session.csrf, signal: session.signal },
     200,
-    envelope((v): v is Schema['BatchDetail'] | Schema['FileDetail'] =>
+    envelope((v): v is VoidResult =>
       scope === 'file'
-        ? fileDetail(v) && v.id === id && !!v.voided_at
-        : batchDetail(v) && v.id === id && v.status === 6,
+        ? fileDetail(v) &&
+          v.id === id &&
+          !!v.voided_at &&
+          !!v.voided_by?.trim() &&
+          v.void_reason === body.void_reason &&
+          v.recommended_action == null &&
+          v.action_block_reason === 'VOIDED'
+        : batchDetail(v) &&
+          v.id === id &&
+          v.status === 6 &&
+          v.file_count === 0 &&
+          v.success_rows === 0 &&
+          v.failed_rows === 0 &&
+          v.total_rows === 0,
     ),
   )
   return response.data

@@ -1,5 +1,7 @@
-"""Contract-first ODS routes. Replace each _not_ready call only with its verified use case."""
+"""Administrative ODS routes. Storage configuration gates the entire module."""
 
+import base64
+import hmac
 from typing import Annotated, Never
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
@@ -74,6 +76,34 @@ async def _write(
 Reader = Annotated[Principal, Depends(_read)]
 Writer = Annotated[Principal, Depends(_write)]
 Paging = Annotated[s.PageQuery, Query()]
+PatientHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-ODS-Patient-No",
+        description="脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。"
+        "非空白，保留大小写、空格和前导零，精确匹配。",
+    ),
+]
+
+
+def _patient(request: Request, user: Principal, encoded: str | None) -> service.PatientQuery | None:
+    values = request.headers.getlist("X-ODS-Patient-No")
+    if not values:
+        return None
+    invalid = ApplicationError(422, "COMMON_VALIDATION_ERROR", "请检查脱敏患者编号")
+    if not encoded or len(values) != 1:
+        raise invalid
+    try:
+        raw = base64.b64decode(encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True)
+        number = raw.decode("utf-8")
+    except ValueError:
+        raise invalid from None
+    if not number.strip() or base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != encoded:
+        raise invalid
+    # Separate from the public CSRF token, stable across API workers in this session.
+    secret = authentication(request).keys.csrf_key
+    key = hmac.digest(secret, b"ods-patient-cursor-v1:" + user.jti.encode(), "sha256")
+    return service.PatientQuery(number, key)
 
 
 def _not_ready() -> Never:
@@ -245,14 +275,24 @@ async def void_batch(
     batch_id: s.OdsId, request: Request, user: Writer, body: s.OdsVoid
 ) -> Success[s.BatchDetail]:
     require_json(request)
-    _not_ready()
+    detail = await _directory(request, user).void_batch(int(batch_id), body, recorder(request))
+    return _success(request, detail, "批次已作废")
 
 
 @router.get(
-    "/files/{file_id}", operation_id="get_ods_file", summary="查询原始文件详情", responses=_MISSING
+    "/files/{file_id}",
+    operation_id="get_ods_file",
+    summary="查询原始文件详情",
+    responses=_MISSING,
+    description="提供 X-ODS-Patient-No 时返回当前文件的 patient_trace。仅统计已保存业务行，"
+    "不可查工作表数量为 null。作废历史仍可查，完整性与作废状态分别判断。",
 )
-async def file_detail(request: Request, file_id: s.OdsId, user: Reader) -> Success[s.FileDetail]:
-    return _success(request, await _directory(request, user).file(file_id))
+async def file_detail(
+    request: Request, file_id: s.OdsId, user: Reader, patient_no: PatientHeader = None
+) -> Success[s.FileDetail]:
+    return _success(
+        request, await _directory(request, user).file(file_id, _patient(request, user, patient_no))
+    )
 
 
 @router.get(
@@ -301,8 +341,16 @@ async def tasks(
     openapi_extra=_CSRF,
     responses={**_MISSING, **_WRITE},
 )
-async def retry_failed_rows(file_id: s.OdsId, user: Writer) -> Success[s.ImportTask]:
-    _not_ready()
+async def retry_failed_rows(
+    request: Request,
+    file_id: s.OdsId,
+    user: Writer,
+    expected_latest_task_id: s.OdsId | None = None,
+) -> Success[s.ImportTask]:
+    task = await _directory(request, user).reimport(
+        int(file_id), "RETRY_FAILED_ROWS", expected_latest_task_id, recorder(request)
+    )
+    return _success(request, task, "失败行重试任务已受理")
 
 
 @router.post(
@@ -314,8 +362,16 @@ async def retry_failed_rows(file_id: s.OdsId, user: Writer) -> Success[s.ImportT
     openapi_extra=_CSRF,
     responses={**_MISSING, **_WRITE},
 )
-async def rescan_file(file_id: s.OdsId, user: Writer) -> Success[s.ImportTask]:
-    _not_ready()
+async def rescan_file(
+    request: Request,
+    file_id: s.OdsId,
+    user: Writer,
+    expected_latest_task_id: s.OdsId | None = None,
+) -> Success[s.ImportTask]:
+    task = await _directory(request, user).reimport(
+        int(file_id), "RESCAN", expected_latest_task_id, recorder(request)
+    )
+    return _success(request, task, "重扫任务已受理")
 
 
 @router.post(
@@ -330,7 +386,8 @@ async def void_file(
     file_id: s.OdsId, request: Request, user: Writer, body: s.OdsVoid
 ) -> Success[s.FileDetail]:
     require_json(request)
-    _not_ready()
+    detail = await _directory(request, user).void_file(int(file_id), body, recorder(request))
+    return _success(request, detail, "文件已作废")
 
 
 @router.get(
@@ -352,6 +409,9 @@ async def sheet(request: Request, sheet_id: s.OdsId, user: Reader) -> Success[s.
         "条件改变时重新开始，数据变更导致游标失效时返回 409。next_cursor 为空表示结束。"
         "不选列时返回所有列。选列按原列号升序返回 columns 和 raw_data，"
         "表头与合并区域始终使用完整原表坐标。"
+        "患者模式须同时提供 X-ODS-File-Id、X-ODS-Patient-No 和当前会话内该表的 "
+        "first_cursor 或 next_cursor。首次可选列，续页保持选列。文件或数据版本变化时"
+        "返回 409 ODS_CURSOR_EXPIRED，重新统计。条件不匹配返回 422，非本文件业务表返回 404。"
     ),
     responses={
         **_MISSING,
@@ -362,6 +422,10 @@ async def records(
     request: Request,
     sheet_id: s.OdsId,
     user: Reader,
+    patient_no: PatientHeader = None,
+    file_id: Annotated[
+        s.OdsId | None, Header(alias="X-ODS-File-Id", description="患者模式下当前文件 ID")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     cursor: Annotated[str | None, Query(min_length=1)] = None,
     start_row: Annotated[s.Position | None, Query(description="Excel 原始行号，从 1 开始")] = None,
@@ -377,9 +441,23 @@ async def records(
         column_nos and len(column_nos) != len(set(column_nos))
     ):
         raise ApplicationError(422, "COMMON_VALIDATION_ERROR", "请检查游标、起始行和列号")
+    patient = _patient(request, user, patient_no)
+    # FastAPI binds only the last scalar value. An earlier patient cursor must not be lost.
+    cursors = request.query_params.getlist("cursor")
+    if patient or "X-ODS-File-Id" in request.headers or any(c.startswith("pt1.") for c in cursors):
+        if (
+            not patient
+            or not file_id
+            or not cursor
+            or len(request.headers.getlist("X-ODS-File-Id")) != 1
+            or len(cursors) != 1
+        ):
+            raise ApplicationError(422, "COMMON_VALIDATION_ERROR", "请检查患者查询条件和游标")
     return _success(
         request,
-        await _directory(request, user).records(sheet_id, limit, cursor, start_row, column_nos),
+        await _directory(request, user).records(
+            sheet_id, limit, cursor, start_row, column_nos, patient, file_id
+        ),
     )
 
 

@@ -1,4 +1,14 @@
 name: patientreplica-local
+
+x-db: &db
+  APP_ENV: development
+  MYSQL_HOST: 127.0.0.1
+  MYSQL_DATABASE: patient_replica_dev
+  MYSQL_USER: patient_replica_app
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run start-local.ps1}
+  MYSQL_SERVER_PUBLIC_KEY: ${MYSQL_SERVER_PUBLIC_KEY:-}
+  PR_BROKER_PASSWORD: ${PR_BROKER_PASSWORD:?Run start-local.ps1}
+
 services:
   mysql:
     image: mysql:8.4
@@ -44,13 +54,12 @@ services:
     volumes:
       - ../apps/backend/app:/srv/app:ro
       - ${PR_LOCAL_KEYS:?Run start-local.ps1}:/run/keys:ro
+      - ods-originals:/var/lib/patient-replica/ods
     environment:
-      APP_ENV: development
-      MYSQL_HOST: 127.0.0.1
-      MYSQL_DATABASE: patient_replica_dev
-      MYSQL_USER: patient_replica_app
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_SERVER_PUBLIC_KEY: ${MYSQL_SERVER_PUBLIC_KEY:-}
+      <<: *db
+      ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
+      ODS_DISPATCH_ENABLED: "true"
+      ODS_MAX_UPLOAD_BYTES: "268435456"
       REDIS_URL: redis://:${PR_REDIS_PASSWORD}@127.0.0.1:6379/0
       CAPTCHA_SECRET: ${CAPTCHA_SECRET:?Run start-local.ps1}
       RATE_LIMIT_SECRET: ${RATE_LIMIT_SECRET:?Run start-local.ps1}
@@ -71,13 +80,49 @@ services:
         condition: service_healthy
     volumes:
       - ../apps/backend/app:/srv/app:ro
+    environment: *db
+
+  ods-worker:
+    image: ${BACKEND_IMAGE:?Run start-local.ps1}
+    pull_policy: never
+    network_mode: service:mysql
+    restart: unless-stopped
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    volumes:
+      - ../apps/backend/app:/srv/app:ro
+      - ods-originals:/var/lib/patient-replica/ods:ro
     environment:
-      APP_ENV: development
-      MYSQL_HOST: 127.0.0.1
-      MYSQL_DATABASE: patient_replica_dev
-      MYSQL_USER: patient_replica_app
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_SERVER_PUBLIC_KEY: ${MYSQL_SERVER_PUBLIC_KEY:-}
+      <<: *db
+      ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
+    command: ["celery", "-A", "app.workers.celery_app:app", "worker", "-Q", "ods_imports", "--hostname=ods@localhost", "--concurrency=1", "--prefetch-multiplier=1", "--loglevel=INFO"]
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app:app", "inspect", "ping", "-d", "ods@localhost", "--timeout", "5"]
+      interval: 20s
+      timeout: 12s
+      retries: 5
+      start_period: 15s
+
+  ods-recovery:
+    image: ${BACKEND_IMAGE:?Run start-local.ps1}
+    pull_policy: never
+    network_mode: service:mysql
+    restart: unless-stopped
+    depends_on:
+      mysql: {condition: service_healthy}
+    volumes:
+      - ../apps/backend/app:/srv/app:ro
+    environment:
+      <<: *db
+      ODS_DISPATCH_ENABLED: "true"
+    command: ["python", "-m", "app.modules.ods.recovery", "--heartbeat"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import time, pathlib, sys; age = time.time() - (pathlib.Path.home() / '.ods-recovery').stat().st_mtime; sys.exit(not 0 <= age < 90)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   worker:
     pull_policy: never
@@ -86,3 +131,4 @@ services:
 
 volumes:
   local-mysql:
+  ods-originals:

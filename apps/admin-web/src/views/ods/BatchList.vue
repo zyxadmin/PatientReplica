@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ElButton } from 'element-plus'
+import { ElButton, ElOption } from 'element-plus'
 import { ArrowDown, ArrowUp, Search, RefreshLeft } from '@element-plus/icons-vue'
 import { listBatches, type BatchQuery } from '@/api/ods'
 import { states, dateTime, num } from './read'
 import StatusTag from './StatusTag.vue'
+import FilterSelect from './FilterSelect.vue'
 import InstitutionPicker from './InstitutionPicker.vue'
 import PagedList from './PagedList.vue'
 defineProps<{ refreshKey: number }>()
@@ -51,12 +52,11 @@ function load(q: BatchQuery, s: globalThis.AbortSignal) {
       >批次名称<input v-model="draft.batch_name" maxlength="128" placeholder="输入名称"
     /></label>
     <div class="field">医疗机构<InstitutionPicker v-model="draft.institution_id" /></div>
-    <label
-      >导入状态<select v-model="draft.status">
-        <option :value="undefined">全部状态</option>
-        <option v-for="(label, i) in states" :key="i" :value="i">{{ label }}</option>
-      </select></label
-    >
+    <FilterSelect v-model="draft.status" label="导入状态" all="全部状态">
+      <ElOption v-for="(label, i) in states" :key="i" :value="i" :label="label">
+        <StatusTag :status="i" />
+      </ElOption>
+    </FilterSelect>
     <template v-if="more">
       <label>数据起日<input type="date" v-model="draft.data_start_date" /></label
       ><label>数据止日<input type="date" v-model="draft.data_end_date" /></label>

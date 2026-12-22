@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { ElSelect, ElOption, ElButton } from 'element-plus'
+import { computed, ref, onMounted } from 'vue'
+import { ElSelect, ElOption, ElButton, ElIcon } from 'element-plus'
+import { OfficeBuilding, Search } from '@element-plus/icons-vue'
 import 'element-plus/es/components/select/style/css'
 import { listInstitutions, type InstitutionRow } from '@/api/medicalInstitutions'
 import { mockMode } from '@/api/ods'
@@ -12,6 +13,7 @@ const items = ref<Item[]>([])
 const { data, loading, error, run } = useRead<{ items: Item[]; total: number }>()
 const term = ref(''),
   page = ref(1)
+const showAll = computed(() => !props.enabledOnly && !term.value && items.value.length > 0)
 async function search(text: string, n = 1) {
   term.value = text
   if (n === 1) items.value = []
@@ -43,11 +45,16 @@ onMounted(() => search(''))
 <template>
   <div class="institution-picker">
     <ElSelect
-      v-model="model"
+      :model-value="model ?? (showAll ? '' : undefined)"
+      :empty-values="[null, undefined]"
+      @update:model-value="model = $event || undefined"
       aria-label="医疗机构"
-      clearable
+      :clearable="!!model"
       filterable
+      fit-input-width
       remote
+      remote-show-suffix
+      popper-class="institution-options"
       :remote-method="search"
       :loading="loading"
       :disabled="disabled"
@@ -59,7 +66,14 @@ onMounted(() => search(''))
         }
       "
     >
-      <ElOption v-for="i in items" :key="i.id" :value="i.id" :label="i.institution_name" />
+      <template #prefix>
+        <ElIcon aria-hidden="true"><Search /></ElIcon>
+      </template>
+      <ElOption v-if="showAll" value="" label="全部机构" />
+      <ElOption v-for="i in items" :key="i.id" :value="i.id" :label="i.institution_name">
+        <ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon>
+        <span>{{ i.institution_name }}</span>
+      </ElOption>
       <template v-if="data && items.length < data.total" #footer
         ><ElButton link type="primary" @click="search(term, page + 1)"
           >加载更多机构</ElButton

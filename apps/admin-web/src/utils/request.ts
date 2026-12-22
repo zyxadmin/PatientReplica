@@ -59,11 +59,21 @@ interface Options {
   signal?: AbortSignal
   csrf?: string
   idempotencyKey?: string
+  odsPatient?: { 'X-ODS-Patient-No': string; 'X-ODS-File-Id'?: string }
   mapFailure?: (error: RequestError, body: unknown) => RequestError
   body?: unknown
 }
 async function send(options: Options) {
   const { method, path, body, signal, csrf } = options
+  const patient = options.odsPatient
+  if (patient) {
+    const detail = patient['X-ODS-File-Id'] !== undefined
+    const allowed = detail
+      ? /^\/api\/v1\/ods\/sheets\/[1-9]\d*\/records\?/.test(path)
+      : /^\/api\/v1\/ods\/files\/[1-9]\d*$/.test(path)
+    if (method !== 'get' || !allowed || !patient['X-ODS-Patient-No'])
+      throw new RequestError('查询条件无效', 'INVALID_QUERY')
+  }
   return client
     .request<unknown>({
       url: path,
@@ -71,6 +81,8 @@ async function send(options: Options) {
       signal,
       data: body,
       headers: {
+        ...(patient ? { 'X-ODS-Patient-No': patient['X-ODS-Patient-No'] } : {}),
+        ...(patient?.['X-ODS-File-Id'] ? { 'X-ODS-File-Id': patient['X-ODS-File-Id'] } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
         ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       },

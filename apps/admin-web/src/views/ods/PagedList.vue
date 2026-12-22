@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T">
 import { ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
+import 'element-plus/es/components/select/style/css'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { useRead, num } from './read'
 import ReadState from './ReadState.vue'
@@ -16,15 +17,11 @@ const props = defineProps<{
 const page = ref(1),
   size = ref(20)
 const { run, data, error, loading } = useRead<Page>()
-async function refresh(n = page.value) {
+async function refresh(n = page.value, retain = false) {
   page.value = n
-  await run((s) => props.load({ page: n, page_size: size.value }, s))
-  if (
-    data.value &&
-    data.value.page === n &&
-    n > Math.max(1, Math.ceil(data.value.total / size.value))
-  )
-    void refresh(Math.max(1, Math.ceil(data.value.total / size.value)))
+  const result = await run((s) => props.load({ page: n, page_size: size.value }, s), retain)
+  if (result && result === data.value && n > Math.max(1, Math.ceil(result.total / size.value)))
+    void refresh(Math.max(1, Math.ceil(result.total / size.value)))
 }
 watch(
   () => props.revision,
@@ -33,12 +30,12 @@ watch(
 )
 watch(
   () => props.refreshKey,
-  () => refresh(),
+  () => refresh(page.value, true),
 )
 </script>
 <template>
   <ReadState
-    :loading="loading"
+    :loading="loading && !data"
     :error="error"
     :empty="data && !data.items.length ? empty || '暂无记录' : ''"
     @retry="refresh()"
@@ -47,9 +44,9 @@ watch(
       <div class="scroll" tabindex="0" :aria-label="label"><slot :items="data.items" /></div>
       <footer class="pager">
         <span>共 {{ num(data.total) }} 条</span>
-        <select :aria-label="label + '每页条数'" v-model.number="size" @change="refresh(1)">
-          <option v-for="n in [10, 20, 50, 100]" :key="n" :value="n">{{ n }} 条 / 页</option>
-        </select>
+        <ElSelect :aria-label="label + '每页条数'" v-model="size" @change="refresh(1)">
+          <ElOption v-for="n in [10, 20, 50, 100]" :key="n" :value="n" :label="n + ' 条 / 页'" />
+        </ElSelect>
         <ElButton
           aria-label="上一页"
           :disabled="page === 1"

@@ -192,7 +192,9 @@ footer,
 .logs :deep(.el-button + .el-button) {
   margin-left: 0;
 }
-.logs :deep(.el-select__wrapper),
+.logs :deep(.el-select__wrapper) {
+  min-height: 36px;
+}
 .logs :deep(.el-input__wrapper) {
   background: var(--bg-row-hover);
   min-height: 36px;

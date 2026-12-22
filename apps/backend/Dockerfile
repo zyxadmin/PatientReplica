@@ -8,7 +8,9 @@ RUN uv sync --locked --no-dev --no-install-project --no-cache --no-python-downlo
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 WORKDIR /srv
 ENV PATH="/srv/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN useradd --create-home --uid 10001 backend
+# An empty named volume inherits this directory's owner and mode on first mount.
+RUN useradd --create-home --uid 10001 backend \
+    && install -d -m 0700 -o backend -g backend /var/lib/patient-replica/ods
 COPY --from=deps /srv/.venv ./.venv
 COPY alembic.ini ./
 COPY migrations/ migrations/

@@ -18,7 +18,7 @@ from sqlalchemy import text
 from app.core.config import Settings
 from app.core.security import generate_initial_password, hash_password, verify_password
 from app.db.mysql import create_engine
-from app.local_setup import database_state
+from app.local_setup import MissingOriginals, database_state
 
 KEYS = Path("/run/keys")
 DB = Path("/run/db-client")
@@ -132,6 +132,8 @@ def database() -> Settings:
 def state() -> str:
     try:
         return asyncio.run(database_state(database(), check_columns=True))
+    except MissingOriginals:
+        raise Refusal("ODS_STORAGE_UNAVAILABLE: restore the matching originals volume") from None
     except RuntimeError as exc:
         if str(exc).startswith(("Unknown schema.", "Incomplete schema.")):
             raise Refusal("QUICKSTART_UNKNOWN: inspect database structure") from None
@@ -259,9 +261,14 @@ def service(role: str) -> None:
     if role == "api":
         api()
         return
-    if role == "operation-log-worker":
+    if role in {"operation-log-worker", "ods-worker", "ods-recovery"}:
         database()
+    if role == "ods-recovery":
+        os.execl(sys.executable, sys.executable, "-m", "app.modules.ods.recovery", "--heartbeat")
+    if role == "operation-log-worker":
         module, queue, concurrency = "app.modules.operation_logs.consumer", "operation_logs", "1"
+    elif role == "ods-worker":
+        module, queue, concurrency = "app.workers.celery_app", "ods_imports", "1"
     else:
         module, queue, concurrency = "app.workers.celery_app", "backend", "2"
     os.execlp(
@@ -276,6 +283,7 @@ def service(role: str) -> None:
         concurrency,
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
+        *(["--hostname=ods@localhost"] if role == "ods-worker" else []),
     )
 
 
@@ -290,7 +298,7 @@ def main(role: str) -> None:
             prepare()
         elif role == "claim":
             claim()
-        elif role in {"api", "worker", "operation-log-worker"}:
+        elif role in {"api", "worker", "operation-log-worker", "ods-worker", "ods-recovery"}:
             service(role)
         else:
             raise Refusal("QUICKSTART_UNKNOWN_COMMAND")

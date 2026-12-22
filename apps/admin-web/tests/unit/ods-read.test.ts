@@ -72,3 +72,46 @@ it('合并区按原坐标投影，列组不按同名合并，跨 Z 列仍可定�
   expect(columnWindow(16384, 16384)).toHaveLength(32)
   expect(columnWindow(67, 65)).toEqual([65, 66, 67])
 })
+
+it('旧响应与显式空值兼容，两种公开原因及 UTC 时间合法，非法字段不能通过校验', async () => {
+  const { fileDetail, task } = await import('@/api/ods/validate')
+  const { mockRead } = await import('@/api/ods/sample')
+  const get = (path: string) => mockRead(new URL('http://127.0.0.1:5178/api/v1/ods/' + path))
+  const f = get('files/31'),
+    t = get('import-tasks/61')
+  expect(fileDetail(f)).toBe(true)
+  expect(task(t)).toBe(true)
+  expect(
+    fileDetail({ ...f, latest_task_id: null, action_block_reason: null, recommended_action: null }),
+  ).toBe(true)
+  expect(task({ ...t, dispatch_error_code: null, next_dispatch_at: null })).toBe(true)
+  for (const code of ['DISPATCH_EXHAUSTED', 'WAITING_TIMEOUT']) {
+    expect(
+      task({
+        ...t,
+        status: 4,
+        started_at: null,
+        total_rows: null,
+        success_rows: 0,
+        failed_rows: 0,
+        processed_rows: 0,
+        progress_percent: null,
+        scan_complete: false,
+        dispatch_error_code: code,
+      }),
+    ).toBe(true)
+  }
+  expect(
+    task({
+      ...t,
+      status: 0,
+      started_at: null,
+      finished_at: null,
+      next_dispatch_at: '2026-12-21T12:00:00Z',
+    }),
+  ).toBe(true)
+  expect.soft(task({ ...t, dispatch_error_code: 'internal-trace' })).toBe(false)
+  expect.soft(task({ ...t, next_dispatch_at: 'not-a-date' })).toBe(false)
+  expect.soft(fileDetail({ ...f, latest_task_id: 9007199254740992 })).toBe(false)
+  expect.soft(fileDetail({ ...f, latest_task_id: '18446744073709551616' })).toBe(false)
+})

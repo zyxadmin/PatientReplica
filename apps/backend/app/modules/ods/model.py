@@ -124,6 +124,8 @@ class ImportTask(_Row, Base):
     __table_args__ = (
         Index("ix_raw_task_file", "file_id", "id"),
         Index("ix_raw_task_state", "status", "created_at"),
+        Index("ix_raw_task_dispatch", "status", "next_dispatch_at"),
+        Index("ix_raw_task_lease", "status", "lease_expires_at"),
         UniqueConstraint("celery_task_id", name="uq_raw_celery_task"),
         UniqueConstraint("active_file_id", name="uq_raw_running_file"),
         CheckConstraint(
@@ -137,6 +139,11 @@ class ImportTask(_Row, Base):
     )
     parent_task_id: Mapped[_Id | None]
     celery_task_id: Mapped[str] = mapped_column(String(64))
+    triggered_by: Mapped[_Id | None]
+    dispatch_attempts: Mapped[_Code]
+    next_dispatch_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    last_confirmed_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
     task_type: Mapped[_Code]
     retry_count: Mapped[_Count]
     status: Mapped[_Code]

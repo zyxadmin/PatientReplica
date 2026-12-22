@@ -3,8 +3,21 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import RowMapping, Select, case, func, select, true
+from sqlalchemy import (
+    DateTime,
+    RowMapping,
+    Select,
+    and_,
+    case,
+    cast,
+    func,
+    literal_column,
+    select,
+    true,
+)
+from sqlalchemy.dialects.mysql import BINARY
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.medical_institutions.model import MedicalInstitution
@@ -34,10 +47,58 @@ async def existing(db: AsyncSession, org: int, digests: set[str]) -> dict[str, R
     return {f.file_hash: f for f in rows}
 
 
+async def database_now(db: AsyncSession) -> datetime:
+    return (await db.execute(select(literal_column("UTC_TIMESTAMP(6)", DateTime())))).scalar_one()
+
+
+async def due_tasks(
+    db: AsyncSession, cutoff: datetime, after: tuple[datetime, int] | None, limit: int
+) -> list[tuple[datetime, int]]:
+    deadline = ImportTask.next_dispatch_at
+    key = ImportTask.id
+    query = select(deadline, key).where(ImportTask.status == 0, deadline <= cutoff)
+    if after:
+        query = query.where((deadline > after[0]) | ((deadline == after[0]) & (key > after[1])))
+    page = await db.execute(query.order_by(deadline, key).limit(limit))
+    return [(at, tid) for at, tid in page if at is not None]
+
+
+async def overdue_between_checks(
+    db: AsyncSession,
+    cutoff: datetime,
+    threshold: datetime,
+    since: datetime | None,
+    after: int,
+    limit: int,
+) -> list[RowMapping]:
+    """A long backoff must not postpone the five-minute warning. Due rows log under lock."""
+    query = (
+        select(
+            ImportTask.id.label("task_id"),
+            ImportTask.file_id,
+            RawFile.batch_id,
+            ImportTask.dispatch_attempts.label("attempt"),
+            ImportTask.created_at,
+        )
+        .join(RawFile)
+        .where(
+            ImportTask.status == 0,
+            ImportTask.next_dispatch_at > cutoff,
+            ImportTask.created_at <= threshold,
+            ImportTask.id > after,
+            RawFile.voided_at.is_(None),
+        )
+    )
+    if since is not None:
+        query = query.where(ImportTask.created_at > since)
+    result = await db.execute(query.order_by(ImportTask.id).limit(limit))
+    return list(result.mappings())
+
+
 async def create_batch(
     db: AsyncSession, fields: s.UploadMetadata, uid: int, key: str, fingerprint: str, count: int
 ) -> Batch:
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = await database_now(db)
     row = Batch(
         batch_no="B" + uuid4().hex,
         institution_id=int(fields.institution_id),
@@ -58,7 +119,9 @@ async def create_batch(
     return row
 
 
-async def add_file(db: AsyncSession, batch: Batch, part: Part) -> tuple[RawFile, ImportTask]:
+async def add_file(
+    db: AsyncSession, batch: Batch, part: Part, *, schedule: bool
+) -> tuple[RawFile, ImportTask]:
     row = RawFile(
         batch_id=batch.id,
         institution_id=batch.institution_id,
@@ -76,6 +139,8 @@ async def add_file(db: AsyncSession, batch: Batch, part: Part) -> tuple[RawFile,
     job = ImportTask(
         file_id=row.id,
         celery_task_id=uuid4().hex,
+        triggered_by=batch.created_by,
+        next_dispatch_at=batch.created_at if schedule else None,
         created_at=batch.created_at,
         updated_at=batch.created_at,
     )
@@ -177,6 +242,9 @@ _TASK = (
     ImportTask.current_sheet_name,
     ImportTask.started_at,
     ImportTask.finished_at,
+    ImportTask.next_dispatch_at,
+    ImportTask.dispatch_attempts,
+    ImportTask.triggered_by,
     ImportTask.created_at,
 )
 
@@ -220,6 +288,26 @@ async def batches(db: AsyncSession, q: s.BatchQuery) -> tuple[int, list[RowMappi
         .order_by(Batch.created_at.desc(), Batch.id.desc())
     )
     return await _page(db, stmt, q)
+
+
+async def void_batch_id(db: AsyncSession, target: int, *, whole_batch: bool) -> int | None:
+    # Resolve only the immutable parent ID. Eligibility is checked under the batch lock.
+    if whole_batch:
+        stmt = select(Batch.id).where(Batch.id == target)
+    else:
+        stmt = select(RawFile.batch_id).where(RawFile.id == target)
+    return (await db.scalars(stmt)).one_or_none()
+
+
+async def has_active_task(db: AsyncSession, files: list[RawFile]) -> bool:
+    # A locking read sees a retry committed while we waited for the batch.
+    stmt = (
+        select(ImportTask.id)
+        .where(ImportTask.active_file_id.in_([f.id for f in files]))
+        .limit(1)
+        .with_for_update()
+    )
+    return await db.scalar(stmt) is not None
 
 
 async def batch(db: AsyncSession, id_: int) -> RowMapping | None:
@@ -300,6 +388,47 @@ async def rows(db: AsyncSession, id_: int, start: int, limit: int) -> list[RowMa
     return list((await db.execute(stmt)).mappings())
 
 
+async def business_sheets(db: AsyncSession, file_id: int) -> list[Sheet]:
+    stmt = select(Sheet).where(Sheet.file_id == file_id, Sheet.sheet_type == "BUSINESS")
+    return list(await db.scalars(stmt.order_by(Sheet.sheet_no)))
+
+
+def _patient_match(file: RawFile, paths: dict[int, str], number: str) -> ColumnElement[bool]:
+    # Paths are generated exclusively from stored column positions. Compare bytes:
+    # MySQL string collations can otherwise equate values differing by trailing spaces.
+    path = case(paths, value=RawRecord.sheet_id) if len(paths) > 1 else next(iter(paths.values()))
+    cell = func.json_extract(RawRecord.raw_data, path)
+    return and_(
+        RawRecord.file_id == file.id,
+        RawRecord.batch_id == file.batch_id,
+        RawRecord.sheet_id.in_(paths.keys()),
+        func.json_type(cell) == "STRING",
+        cast(func.json_unquote(cell), BINARY) == number.encode(),
+    )
+
+
+async def patient_counts(
+    db: AsyncSession, file: RawFile, positions: dict[int, int], number: str
+) -> dict[int, int]:
+    if not positions:
+        return {}
+    paths = {sid: f"$[{index}]" for sid, index in positions.items()}
+    stmt = (
+        select(RawRecord.sheet_id, func.count())
+        .where(_patient_match(file, paths, number))
+        .group_by(RawRecord.sheet_id)
+    )
+    return {sid: count for sid, count in await db.execute(stmt)}
+
+
+async def patient_rows(
+    db: AsyncSession, file: RawFile, sid: int, index: int, number: str, start: int, limit: int
+) -> list[RowMapping]:
+    match = _patient_match(file, {sid: f"$[{index}]"}, number)
+    stmt = _rows(sid).where(match, RawRecord.row_no >= start).limit(limit)
+    return list((await db.execute(stmt)).mappings())
+
+
 async def links(db: AsyncSession, sheet: Sheet) -> dict[int, int]:
     dictionary = await dictionary_sheet(db, sheet.file_id)
     if not dictionary or not dictionary.headers:
@@ -321,18 +450,53 @@ async def links(db: AsyncSession, sheet: Sheet) -> dict[int, int]:
     }
 
 
+def retry_position() -> ColumnElement[bool]:
+    """One open technical error per valid business sheet and physical row."""
+    e = ImportErrorRow
+    invalid = aliased(ImportErrorRow)
+    blocked = (
+        select(invalid.id)
+        .where(
+            invalid.sheet_id == Sheet.id,
+            invalid.status == 0,
+            invalid.severity == 1,
+            invalid.error_level == 2,
+        )
+        .correlate(Sheet)
+        .exists()
+    )
+    return (
+        e.open_row_no.is_not(None)
+        & (e.error_code == "ROW_WRITE_FAILED")
+        & (e.error_stage == "WRITE")
+        & e.resolved_task_id.is_(None)
+        & e.resolved_at.is_(None)
+        & (Sheet.file_id == e.file_id)
+        & (Sheet.sheet_type == "BUSINESS")
+        & (Sheet.scan_complete == 1)
+        & ~blocked
+    )
+
+
+async def retry_count(db: AsyncSession, fid: int) -> int:
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(ImportErrorRow)
+            .join(Sheet, Sheet.id == ImportErrorRow.sheet_id)
+            .where(ImportErrorRow.file_id == fid, retry_position())
+        )
+        or 0
+    )
+
+
 def _issues() -> Select[tuple[object, ...]]:
     return (
         select(
             ImportErrorRow.__table__,
             RawFile.batch_id,
             Sheet.sheet_name,
-            (
-                (ImportErrorRow.error_level == 3)
-                & (ImportErrorRow.severity == 1)
-                & (ImportErrorRow.status == 0)
-                & RawFile.voided_at.is_(None)
-            ).label("retryable"),
+            retry_position().label("retryable"),
         )
         .select_from(ImportErrorRow)
         .join(RawFile, RawFile.id == ImportErrorRow.file_id)

@@ -355,3 +355,77 @@ test('非法受理回执不显示成功或原文', async ({ page }) => {
   await expect(dialog.getByRole('alert')).toContainText('核实')
   await expect(dialog).not.toContainText(receipt.batch_no)
 })
+
+test('首次导入从受理回执跟踪至完成，回到概览看到新增成功行', async ({ page }) => {
+  await page.clock.install()
+  const first = mockRead(new URL(prefix + '/import-tasks/61', 'http://127.0.0.1:5178'))
+  const base = mockRead(new URL(prefix + '/summary', 'http://127.0.0.1:5178'))
+  const file = mockRead(new URL(prefix + '/files/31', 'http://127.0.0.1:5178'))
+  if (!('task_type' in first) || !('batch_count' in base) || !('file_hash' in file))
+    throw Error('缺少模板')
+  const single = {
+    ...receipt,
+    duplicate_count: 0,
+    rejected_count: 0,
+    files: [{ index: 0, result: 'ACCEPTED', file_id: '35', task_id: '65' }],
+  } satisfies Schema['UploadReceipt']
+  const { writes, submit } = await prepare(page, (r) => success(r, single, 202), 1)
+  let complete = false
+  const task = (): Schema['ImportTask'] => ({
+    ...first,
+    id: '65',
+    file_id: '35',
+    status: complete ? 2 : 1,
+    success_rows: complete ? 8 : 3,
+    failed_rows: 0,
+    processed_rows: complete ? 8 : 3,
+    total_rows: complete ? 8 : null,
+    progress_percent: complete ? 100 : null,
+    scan_complete: complete,
+    finished_at: complete ? first.finished_at : null,
+  })
+  await page.route('**/ods/import-tasks/65', (r) => success(r, task()))
+  await page.route('**/ods/files/35/tasks?*', (r) =>
+    success(r, { page: 1, page_size: 20, total: 1, items: [task()] }),
+  )
+  await page.route('**/ods/files/35', (r) =>
+    success(r, {
+      ...file,
+      file_name: 'same.xlsx',
+      id: '35',
+      batch_id: '24',
+      latest_task_id: '65',
+      recommended_action: null,
+      action_block_reason: complete ? 'NO_ACTION' : 'ACTIVE_TASK',
+      status: task().status,
+      scan_complete: complete,
+      total_rows: task().processed_rows,
+      success_rows: task().success_rows,
+      failed_rows: 0,
+    } satisfies Schema['FileDetail']),
+  )
+  await page.route('**/ods/summary', (r) =>
+    success(r, {
+      ...base,
+      batch_count: 4,
+      file_count: 5,
+      success_rows: complete ? 346 : 341,
+      total_rows: complete ? 348 : 343,
+      running_task_count: complete ? 1 : 2,
+    }),
+  )
+  await submit.click()
+  const d = page.getByRole('dialog')
+  await expect(d).toContainText('已受理')
+  await expect(d).not.toContainText('导入成功')
+  await d.getByRole('button', { name: '查看进度' }).click()
+  await expect(d).toContainText(/已处理\s*3/)
+  await expect(d).not.toContainText('%')
+  complete = true
+  await page.clock.fastForward(10000)
+  await expect(d).toContainText(/成功\s*8/)
+  await d.getByRole('button', { name: '返回受理结果' }).click()
+  await d.getByRole('button', { name: '关闭', exact: true }).last().click()
+  await expect(page.getByLabel('有效数据概览')).toContainText(/成功导入\s*346/)
+  expect(writes).toHaveLength(1)
+})

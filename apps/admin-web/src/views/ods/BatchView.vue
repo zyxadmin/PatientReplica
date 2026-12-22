@@ -1,26 +1,50 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import ImportActions from './ImportActions.vue'
+import { onMounted, ref } from 'vue'
+import { active, usePoll } from './tracking'
 import { ElButton } from 'element-plus'
 import { getBatch, listFiles, type Schema } from '@/api/ods'
+import { useAuthStore } from '@/stores/useAuthStore'
+import type { VoidResult } from '@/api/ods/write'
+import VoidAction from './VoidAction.vue'
+import { voidState, isFile } from './voiding'
 import { dateTime, num, useRead } from './read'
 import ReadState from './ReadState.vue'
 import StatusTag from './StatusTag.vue'
 import PagedList from './PagedList.vue'
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ changed: [] }>()
-function refresh() {
-  load()
-  emit('changed')
-}
+const revision = ref(0)
+const poll = usePoll(refresh)
 const { data: b, loading, error, run } = useRead<Schema['BatchDetail']>()
-function load() {
-  void run((s) => getBatch(props.id, s))
+const voids = voidState(useAuthStore().user!)
+function disposition(result?: VoidResult) {
+  if (result && !isFile(result)) b.value = result
+  revision.value++
+  emit('changed')
+  void load()
 }
-onMounted(load)
+function refresh() {
+  void load(true)
+}
+async function load(update = false) {
+  poll.stop()
+  const batch = await run(async (s) => {
+    const item = await getBatch(props.id, s)
+    if (voids.confirmed(props.id) && item.status !== 6) throw new Error()
+    if (item.status === 6) voids.done(item)
+    return item
+  }, true)
+  if (!batch) return
+  if (active(batch.status)) poll.schedule(15000)
+  if (update) {
+    revision.value++
+    emit('changed')
+  }
+}
+onMounted(() => load())
 </script>
 <template>
-  <ReadState :loading="loading" :error="error" @retry="load">
+  <ReadState :loading="!b && loading" :error="b ? '' : error" @retry="refresh">
     <template v-if="b">
       <header class="spread">
         <div>
@@ -34,9 +58,11 @@ onMounted(load)
           </p>
         </div>
         <div class="line">
-          <ImportActions :item="b" @refresh="refresh" /><ElButton @click="load">刷新</ElButton>
+          <VoidAction :item="b" :disabled="loading || !!error" @changed="disposition" />
+          <ElButton :loading="loading" @click="refresh">刷新</ElButton>
         </div>
       </header>
+      <p v-if="error" role="alert">当前显示上次结果，刷新失败。{{ error }}</p>
       <div class="panel">
         <div class="spread">
           <div>
@@ -61,8 +87,16 @@ onMounted(load)
       </div>
       <section class="panel flush">
         <h2 class="pad">批次文件</h2>
+        <p v-if="b.status === 6" class="notice">
+          以下为历史导入结果，不再计入有效统计。可进入文件详情查看作废原因和时间。
+        </p>
         <!-- @vue-generic {Schema['FileRow']} -->
-        <PagedList label="批次文件列表" :load="(q, s) => listFiles(id, q, s)" v-slot="{ items }">
+        <PagedList
+          label="批次文件列表"
+          :refresh-key="revision"
+          :load="(q, s) => listFiles(id, q, s)"
+          v-slot="{ items }"
+        >
           <table>
             <thead>
               <tr>

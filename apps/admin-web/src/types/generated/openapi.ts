@@ -277,7 +277,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询原始文件详情 */
+        /**
+         * 查询原始文件详情
+         * @description 提供 X-ODS-Patient-No 时返回当前文件的 patient_trace。仅统计已保存业务行，不可查工作表数量为 null。作废历史仍可查，完整性与作废状态分别判断。
+         */
         get: operations["get_ods_file"];
         put?: never;
         post?: never;
@@ -559,7 +562,7 @@ export interface paths {
         };
         /**
          * 按 Excel 行号浏览原始记录
-         * @description 按原行号升序。起始行含本行，不能与游标同时指定。游标绑定工作表、选列和数据版本，条件改变时重新开始，数据变更导致游标失效时返回 409。next_cursor 为空表示结束。不选列时返回所有列。选列按原列号升序返回 columns 和 raw_data，表头与合并区域始终使用完整原表坐标。
+         * @description 按原行号升序。起始行含本行，不能与游标同时指定。游标绑定工作表、选列和数据版本，条件改变时重新开始，数据变更导致游标失效时返回 409。next_cursor 为空表示结束。不选列时返回所有列。选列按原列号升序返回 columns 和 raw_data，表头与合并区域始终使用完整原表坐标。患者模式须同时提供 X-ODS-File-Id、X-ODS-Patient-No 和当前会话内该表的 first_cursor 或 next_cursor。首次可选列，续页保持选列。文件或数据版本变化时返回 409 ODS_CURSOR_EXPIRED，重新统计。条件不匹配返回 422，非本文件业务表返回 404。
          */
         get: operations["list_ods_raw_records"];
         put?: never;
@@ -959,6 +962,8 @@ export interface components {
              */
             total_rows: number;
         };
+        /** @enum {string} */
+        BlockReason: "ACTIVE_TASK" | "VOIDED" | "NO_ACTION" | "STRUCTURE_ERROR" | "ORIGINAL_INVALID" | "RESOURCE_LIMIT" | "CONTENT_CONFLICT" | "NOT_READY";
         /** CaptchaImage */
         CaptchaImage: {
             /**
@@ -1050,6 +1055,8 @@ export interface components {
         };
         /** FileDetail */
         FileDetail: {
+            /** @description 当前无法重新导入的原因 */
+            action_block_reason?: components["schemas"]["BlockReason"] | null;
             /** Batch Id */
             batch_id: string;
             /**
@@ -1083,6 +1090,15 @@ export interface components {
             id: string;
             /** Institution Id */
             institution_id: string;
+            /**
+             * Latest Task Id
+             * @description 最新任务 ID，重新导入时用作前序条件
+             */
+            latest_task_id?: string | null;
+            /** @description 仅在文件详情提供患者编号头时返回 */
+            patient_trace?: components["schemas"]["PatientTrace"] | null;
+            /** @description 重试未解决的业务行或重新扫描原件 */
+            recommended_action?: components["schemas"]["ReimportAction"] | null;
             /** Scan Complete */
             scan_complete: boolean;
             /** Sheet Count */
@@ -1246,6 +1262,11 @@ export interface components {
             created_at: string;
             /** Current Sheet Name */
             current_sheet_name: string | null;
+            /**
+             * Dispatch Error Code
+             * @description 未领取即终止的原因，分别为投递次数耗尽、等待超时，其他情况为空
+             */
+            dispatch_error_code?: ("DISPATCH_EXHAUSTED" | "WAITING_TIMEOUT") | null;
             /** Failed Rows */
             failed_rows: number;
             /** File Id */
@@ -1254,6 +1275,11 @@ export interface components {
             finished_at: string | null;
             /** Id */
             id: string;
+            /**
+             * Next Dispatch At
+             * @description 等待任务的下一次投递或检查时间，未纳管或已离开等待时为空
+             */
+            next_dispatch_at?: string | null;
             /** Parent Task Id */
             parent_task_id: string | null;
             /** Processed Rows */
@@ -1825,6 +1851,71 @@ export interface components {
              */
             new_password: string;
         };
+        /** PatientDomain */
+        PatientDomain: {
+            /** Complete */
+            complete: boolean;
+            /** Data Domain */
+            data_domain: string;
+            /**
+             * Matched Count
+             * @description 本域可查询工作表的已匹配行数之和
+             */
+            matched_count: number;
+        };
+        /** PatientSheet */
+        PatientSheet: {
+            /** Data Domain */
+            data_domain: string | null;
+            /**
+             * First Cursor
+             * @description 有匹配时用于明细第一页，重新统计后替换
+             */
+            first_cursor: string | null;
+            /**
+             * Matched Count
+             * @description 不可查询时为 null，可查询但未匹配为 0
+             */
+            matched_count: number | null;
+            /** Queryable */
+            queryable: boolean;
+            /**
+             * Reason
+             * @description 不可查询的原因
+             */
+            reason: string | null;
+            /** Sheet Id */
+            sheet_id: string;
+            /** Sheet Name */
+            sheet_name: string;
+            /** Sheet No */
+            sheet_no: number;
+        };
+        /** PatientTrace */
+        PatientTrace: {
+            /**
+             * Complete
+             * @description 为 false 时，仅代表当前可查询部分
+             */
+            complete: boolean;
+            /**
+             * Domains
+             * @description 按已知域首次出现顺序汇总
+             */
+            domains: components["schemas"]["PatientDomain"][];
+            /**
+             * Matched Total
+             * @description 只计当前文件已保存且匹配的业务行，不去重
+             */
+            matched_total: number;
+            /**
+             * Sheets
+             * @description 按原表顺序，含零匹配和不可查询的业务表
+             */
+            sheets: components["schemas"]["PatientSheet"][];
+            /** Warnings */
+            warnings: string[];
+        };
         /** RawRow */
         RawRow: {
             /** Id */
@@ -1932,6 +2023,8 @@ export interface components {
              */
             username: string;
         };
+        /** @enum {string} */
+        ReimportAction: "RETRY_FAILED_ROWS" | "RESCAN";
         /** RejectedFile */
         RejectedFile: {
             /** Index */
@@ -3634,7 +3727,10 @@ export interface operations {
     get_ods_file: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
+                "X-ODS-Patient-No"?: string | null;
+            };
             path: {
                 file_id: string;
             };
@@ -3770,7 +3866,9 @@ export interface operations {
     };
     rescan_ods_file: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_latest_task_id?: string | null;
+            };
             header: {
                 /** @description 当前会话的 csrf_token */
                 "X-CSRF-Token": string;
@@ -3858,7 +3956,9 @@ export interface operations {
     };
     retry_ods_failed_rows: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_latest_task_id?: string | null;
+            };
             header: {
                 /** @description 当前会话的 csrf_token */
                 "X-CSRF-Token": string;
@@ -4862,7 +4962,12 @@ export interface operations {
                 /** @description 重复参数，例如 column_nos=3&column_nos=1。列号不可重复。 */
                 column_nos?: number[] | null;
             };
-            header?: never;
+            header?: {
+                /** @description 脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
+                "X-ODS-Patient-No"?: string | null;
+                /** @description 患者模式下当前文件 ID */
+                "X-ODS-File-Id"?: string | null;
+            };
             path: {
                 sheet_id: string;
             };

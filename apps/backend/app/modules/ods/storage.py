@@ -193,6 +193,14 @@ async def _receive(
         await run_in_threadpool(receiver.close)
 
 
+def ready_for_void(root: Path) -> bool:
+    """Check the configured API storage root without creating files or reading originals."""
+    try:
+        return root.is_absolute() and root.is_dir() and os.access(root, os.R_OK | os.W_OK | os.X_OK)
+    except (OSError, ValueError):
+        return False
+
+
 @asynccontextmanager
 async def stage(
     root: Path, content_type: str, stream: AsyncIterator[bytes], limit: int | None

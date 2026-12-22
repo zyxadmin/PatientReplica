@@ -1,20 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { ElButton } from 'element-plus'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { getSheet, listRecords, type Schema, type RecordQuery } from '@/api/ods'
+import { listPatientRecords } from '@/api/ods/patient'
 import { columnWindow, groupsFor, windowSize } from './columns'
 import ReadState from './ReadState.vue'
 import { useRead } from './read'
-const props = defineProps<{ id: string; file: string; row?: number; col?: number }>()
-defineEmits<{ change: []; issues: [] }>()
+const props = defineProps<{
+  id: string
+  file: string
+  row?: number
+  col?: number
+  refreshKey: number
+  patient?: { number: string; firstCursor: string; count: number }
+}>()
+const emit = defineEmits<{ change: []; issues: []; expired: []; loaded: [] }>()
 const {
   data: sheet,
   error: sheetError,
   loading: sheetLoading,
   run: readSheet,
 } = useRead<Schema['SheetDetail']>()
-const { data, error, loading, run, conflict } = useRead<Schema['RecordPage']>()
+const { data, error, loading, run, conflict, cursorExpired, clear } =
+  useRead<Schema['RecordPage']>()
+const restarted = ref(false)
 const width = computed(() => sheet.value?.headers?.[1]?.length ?? 0)
 const groups = computed(() => (data.value ? groupsFor(data.value) : []))
 const selected = ref<number[]>([]),
@@ -43,27 +53,56 @@ function inspect(value: string, row: number, col: number) {
   text.value = value
   open.value = true
 }
-function init() {
-  void readSheet(async (signal) => {
+async function init() {
+  clear()
+  open.value = pick.value = false
+  text.value = ''
+  const result = await readSheet(async (signal) => {
     const result = await getSheet(props.id, signal)
     if (result.file_id !== props.file) throw new Error()
     // 详情尚无表头时，只请求一行取得完整列坐标，之后按目标列所在窗口查询。
-    if (result.sheet_type === 'BUSINESS' && !result.headers?.[1]?.length) {
+    if (!props.patient && result.sheet_type === 'BUSINESS' && !result.headers?.[1]?.length) {
       const { headers } = await listRecords(props.id, { limit: 1, start_row: props.row }, signal)
       return { ...result, headers }
     }
     return result
-  }).then(() => {
-    if (sheet.value?.sheet_type === 'BUSINESS') {
-      selected.value = columnWindow(width.value, props.col)
-      start(props.row)
-    }
   })
+  if (result?.sheet_type === 'BUSINESS' && result === sheet.value) {
+    if (!selected.value.length || selected.value.some((n) => n > width.value))
+      selected.value = columnWindow(width.value, props.col)
+    start(target.value)
+  }
 }
 onMounted(init)
+watch(() => props.refreshKey, init)
 async function load() {
   const query = current.value
-  await run((s) => listRecords(props.id, query, s))
+  const patient = props.patient
+  const result = await run((s) =>
+    patient
+      ? listPatientRecords(props.file, props.id, patient.number, query, s)
+      : listRecords(props.id, query, s),
+  )
+  if (query !== current.value) return
+  if (query.cursor && cursorExpired.value) {
+    if (patient) {
+      emit('expired')
+      return
+    }
+    start()
+    restarted.value = true
+    return
+  }
+  if (!result) return
+  if (patient && sheet.value && !width.value) {
+    // 表头仅从已限定患者的第一页补齐，不另发普通记录探测。
+    sheet.value = { ...sheet.value, headers: result.headers }
+    if (width.value > windowSize && !selected.value.length) {
+      block(1)
+      return
+    }
+  }
+  if (patient) emit('loaded')
   await nextTick()
   const hit = scroll.value?.querySelector('.hit')
   if (hit && scroll.value)
@@ -73,13 +112,19 @@ async function load() {
     )
 }
 function start(row?: number) {
+  restarted.value = false
   target.value = row
   line.value = row
   pages.value = []
-  current.value = { start_row: row, limit: 20, column_nos: selected.value }
+  current.value = {
+    ...(props.patient ? { cursor: props.patient.firstCursor } : { start_row: row }),
+    limit: 20,
+    column_nos: selected.value,
+  }
   void load()
 }
 function next() {
+  restarted.value = false
   if (!data.value?.next_cursor) return
   pages.value.push(current.value)
   current.value = { limit: 20, cursor: data.value.next_cursor, column_nos: selected.value }
@@ -119,14 +164,20 @@ const missing = computed(
 <template>
   <div class="spread pad">
     <div>
-      <ElButton link type="primary" @click="$emit('change')">切换工作表</ElButton>
+      <ElButton link type="primary" @click="$emit('change')">{{
+        patient ? '返回患者查询结果' : '切换工作表'
+      }}</ElButton>
       {{ sheet?.sheet_name }} {{ sheet?.data_domain }}
+      <small v-if="patient" class="patient-label"
+        >患者编号 {{ patient.number }} · 共 {{ patient.count }} 条原始记录</small
+      >
     </div>
     <form v-if="sheet?.sheet_type === 'BUSINESS'" class="line" @submit.prevent="start(line)">
       <ElButton v-if="width" @click="choose"
         >选列 {{ selected.length || width }} / {{ width }}</ElButton
       >
       <input
+        v-if="!patient"
         class="jump"
         aria-label="Excel 原行号"
         type="number"
@@ -136,7 +187,7 @@ const missing = computed(
         v-model.number="line"
         placeholder="原行号"
       />
-      <ElButton native-type="submit">定位行</ElButton>
+      <ElButton v-if="!patient" native-type="submit">定位行</ElButton>
     </form>
   </div>
   <ReadState :loading="sheetLoading" :error="sheetError" @retry="init">
@@ -162,6 +213,9 @@ const missing = computed(
         @retry="conflict ? start() : load()"
       >
         <template v-if="data">
+          <div v-if="restarted" role="status" class="notice">
+            记录已更新，已重新加载第一页并保留选列。
+          </div>
           <div v-if="target && !pages.length" role="status" class="notice">
             <template v-if="missing"
               >第 {{ target }} 行未返回原始记录。{{
@@ -279,3 +333,9 @@ const missing = computed(
     <template #footer><ElButton @click="open = false">关闭</ElButton></template></AppDialog
   >
 </template>
+<style scoped lang="scss">
+.patient-label {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
