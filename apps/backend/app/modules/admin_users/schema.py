@@ -9,17 +9,64 @@ from pydantic import (
     ConfigDict,
     Field,
     SecretStr,
+    StrictBool,
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from app.core.security import validate_new_password
 from app.modules.admin_users import identity
 
 
+def _check_id(value: str) -> str:
+    if int(value) > 2**63 - 1:
+        raise ValueError("Invalid administrator ID")
+    return value
+
+
+AdminId = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,18}$"), AfterValidator(_check_id)]
+
+
+class Membership(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    department_id: AdminId
+    role_ids: list[AdminId]
+
+    @model_validator(mode="after")
+    def distinct_roles(self) -> Self:
+        if len(set(self.role_ids)) != len(self.role_ids):
+            raise ValueError("Duplicate role")
+        return self
+
+
+def distinct_departments(items: list[Membership]) -> list[Membership]:
+    if len({m.department_id for m in items}) != len(items):
+        raise ValueError("Duplicate department")
+    return items
+
+
+Memberships = Annotated[list[Membership], AfterValidator(distinct_departments)]
+
+
+class Affiliation(BaseModel):
+    id: str
+    name: str
+    status: int
+
+
+class MembershipDetail(BaseModel):
+    department_id: str
+    department_name: str
+    status: int
+    roles: list[Affiliation]
+
+
 class Registration(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    is_admin: StrictBool = False
+    memberships: Memberships = Field(default_factory=list, description="初始部门和角色，省略为空")
     username: Annotated[str, AfterValidator(identity.normalize_username)] = Field(
         description="去除首尾空白后为 4 至 30 位 ASCII 字母、数字或下划线，按小写存储"
     )
@@ -34,6 +81,35 @@ class Registration(BaseModel):
     )
     captcha_id: UUID
     captcha_code: str = Field(pattern=r"^[a-zA-Z0-9]{5}$", repr=False)
+
+
+class AdminEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 2})
+    version: int = Field(strict=True, ge=1, le=4294967295)
+    real_name: (
+        Annotated[str, AfterValidator(identity.normalize_real_name)] | SkipJsonSchema[None]
+    ) = Field(default_factory=lambda: None)
+    phone: Annotated[str, AfterValidator(identity.normalize_phone)] | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None, repr=False
+    )
+    email: Annotated[str | None, AfterValidator(identity.normalize_email)] = Field(None, repr=False)
+    is_admin: StrictBool | SkipJsonSchema[None] = Field(default_factory=lambda: None)
+    memberships: Memberships | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None, description="省略保留，空数组清空，提供时完整替换"
+    )
+
+    @model_validator(mode="after")
+    def require_changes(self) -> Self:
+        fields = self.model_fields_set - {"version"}
+        if not fields or any(getattr(self, key) is None for key in fields - {"email"}):
+            raise ValueError("Supply editable fields. Only email may be cleared.")
+        return self
+
+
+class AdminStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(strict=True, ge=1, le=4294967295)
+    status: int = Field(strict=True, ge=0, le=1)
 
 
 class CreatedUser(BaseModel):
@@ -59,15 +135,6 @@ class PasswordChange(BaseModel):
         return value
 
 
-def _check_id(value: str) -> str:
-    if int(value) > 2**63 - 1:
-        raise ValueError("Invalid administrator ID")
-    return value
-
-
-AdminId = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,18}$"), AfterValidator(_check_id)]
-
-
 class PageQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -81,6 +148,9 @@ class OptionQuery(PageQuery):
 
 
 class AdminQuery(PageQuery):
+    department_id: AdminId | None = None
+    role_id: AdminId | None = None
+    is_admin: bool | None = None
     username: str | None = Field(
         None, min_length=1, max_length=50, description="用户名包含，忽略大小写"
     )
@@ -149,7 +219,13 @@ class AdminProfile(AdminOption):
     password_updated_at: StoredTime
 
 
-class AdminRow(AdminOption):
+class AdminDepartment(Affiliation):
+    roles: list[Affiliation]
+
+
+class _AdminFields(AdminOption):
+    is_admin: bool
+    version: int
     phone: str = Field(repr=False)
     email: str | None = Field(repr=False)
     status: int
@@ -158,7 +234,13 @@ class AdminRow(AdminOption):
     created_at: StoredTime
 
 
-class AdminDetail(AdminRow):
+class AdminRow(_AdminFields):
+    departments: list[AdminDepartment]
+
+
+class AdminDetail(_AdminFields):
+    departments: list[Affiliation]
+    memberships: list[MembershipDetail]
     updated_at: StoredTime
     password_updated_at: StoredTime
 

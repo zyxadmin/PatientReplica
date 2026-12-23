@@ -14,8 +14,12 @@ from pydantic import (
 from app.modules.operation_logs.events import (
     DEFINITIONS,
     MODULES,
+    AccountChange,
     CreatedAdmin,
+    DirectoryChange,
+    FailureDetail,
     InstitutionSnapshot,
+    MembershipChange,
 )
 
 
@@ -106,7 +110,12 @@ class LogRow(BaseModel):
 
 class LogDetail(LogRow):
     request_id: str
-    details: CreatedAdmin | None
+    details: CreatedAdmin | FailureDetail | None = Field(
+        description="开户成功快照或失败原因。历史失败可能为空。"
+    )
+    account: AccountChange | None = None
+    membership: MembershipChange | None = None
+    directory: DirectoryChange | None = None
     institution: InstitutionSnapshot | None = Field(None, description="机构操作提交时的身份与名称")
 
 

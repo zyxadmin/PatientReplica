@@ -142,7 +142,9 @@ switch ($Action) {
             throw 'MySQL public key changed. Verify the volume before replacing the pin.'
         }
         $db = Invoke-LocalStack run --rm --no-deps -T api python -m app.local_setup state
-        if ($db -eq 'outdated') { throw 'Review the existing database, then run migrate.' }
+        if ($db -eq 'outdated') {
+            throw '数据库版本落后。请先停写、核对目标库并验证备份。已有账号首次升级 RBAC 不能直接运行 migrate，须明确指定 -x rbac_admin_id=ID。请按 deploy/README.md「已有开发库和恢复」操作。'
+        }
         if ($Action -eq 'init-admin' -and $db -ne 'empty') {
             throw 'Cannot initialize. Account table is not empty or database is not migrated.'
         }

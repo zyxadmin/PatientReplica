@@ -12,7 +12,7 @@ const name = computed(() => auth.user?.real_name)
 const expiry = computed(() =>
   auth.user ? new Date(auth.user.expires_at).toLocaleString('zh-CN', { hour12: false }) : '',
 )
-const action = ref<'password' | 'logout'>()
+const action = ref<'profile' | 'password' | 'logout'>()
 const avatar = ref(auth.user ? getAvatar() : undefined)
 const open = ref(false)
 const menu = useTemplateRef('menu')
@@ -69,6 +69,7 @@ function closeMenu() {
             <ElIcon><Clock /></ElIcon> 登录有效至 {{ expiry }}
           </p>
         </li>
+        <ElDropdownItem :icon="User" @click="action = 'profile'">个人资料</ElDropdownItem>
         <ElDropdownItem :icon="Lock" @click="action = 'password'">修改密码</ElDropdownItem>
         <ElDropdownItem divided :icon="SwitchButton" @click="action = 'logout'">
           <span class="logout-label">退出登录</span>

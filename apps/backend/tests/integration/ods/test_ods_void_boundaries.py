@@ -9,6 +9,7 @@ from ods_broker import worker
 from ods_interruption import queued, scan, snapshot
 from ods_retry import done
 from ods_void import (
+    ACTIONS,
     FILE,
     check_file,
     complete,
@@ -22,7 +23,7 @@ from ods_void import (
 from ods_workbooks import workbook
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
-from test_ods_intake import BATCH, result
+from test_ods_intake import BATCH, audit_failure, result
 from test_ods_intake import api as api
 from test_ods_intake import keys as keys
 from test_ods_intake import request_logs as request_logs
@@ -139,6 +140,7 @@ async def test_rollback_after_both_updates(api, transport, kind):
     tx = writes["file"][0]
     assert tx is not None and all(item is tx for group in writes.values() for item in group)
     assert result(response, 503)["code"] == "ODS_UNAVAILABLE"
+    before[2].append(audit_failure(api, response, ACTIONS[kind]))
     assert before == await unchanged(api, transport)
 
 

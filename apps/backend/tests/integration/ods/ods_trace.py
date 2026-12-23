@@ -172,6 +172,7 @@ async def trace(mysql, keys, tmp_path):
                         phone=f"1390000000{i}",
                         password_hash="unused",
                         status=int(i == 1),
+                        is_admin=True,
                     )
                     for i in (1, 2)
                 ],

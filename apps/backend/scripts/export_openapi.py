@@ -69,10 +69,23 @@ def check_sessions(document: dict[str, Any]) -> None:
 def check_account_writes(document: dict[str, Any]) -> None:
     paths = document["paths"]
     schemas = document["components"]["schemas"]
+    for key in ("Registration", "AdminEdit", "AdminDetail"):
+        if "memberships" not in schemas[key]["properties"]:
+            raise ValueError(f"Missing memberships: {key}")
+    filters = {p["name"] for p in paths["/api/v1/admin-users"]["get"]["parameters"]}
+    if (
+        not {"role_id", "department_id", "is_admin"} <= filters
+        or "departments" not in schemas["AdminRow"]["properties"]
+    ):
+        raise ValueError("Incomplete admin directory")
     image = paths["/api/v1/registration-captchas"]["post"]
     create = paths["/api/v1/admin-users"]["post"]
     change = paths["/api/v1/admin-users/me/password"]["patch"]
+    edit = paths["/api/v1/admin-users/{id}"]["patch"]
+    status_change = paths["/api/v1/admin-users/{id}/status"]["patch"]
     for op, name in (
+        (edit, "update_admin_user"),
+        (status_change, "set_admin_user_status"),
         (image, "create_registration_captcha"),
         (create, "create_admin_user"),
         (change, "change_own_password"),
@@ -86,7 +99,15 @@ def check_account_writes(document: dict[str, Any]) -> None:
             raise ValueError(f"Missing required CSRF header: {name}")
         responses = op["responses"]
         errors = {401, 403, 422, 429, 500, 503}
-        if op is not image:
+        if op is edit or op is status_change:
+            errors.update({404, 409})
+            ref = responses["200"]["content"]["application/json"]["schema"]["$ref"]
+            if (
+                schemas[ref.split("/")[-1]]["properties"]["data"]["$ref"]
+                != "#/components/schemas/AdminDetail"
+            ):
+                raise ValueError(f"Invalid account change result: {name}")
+        elif op is not image:
             errors.update({400, 409})
         for status in errors:
             schema = responses[str(status)]["content"]["application/json"]["schema"]
@@ -115,6 +136,7 @@ def check_admin_queries(document: dict[str, Any]) -> None:
         ("admin-users", "list_admin_users"),
         ("admin-users/options", "list_admin_user_options"),
         ("admin-users/me", "get_my_admin_profile"),
+        ("admin-users/me/permissions", "get_my_permissions"),
         ("admin-users/{id}", "get_admin_user"),
         ("operation-logs", "list_operation_logs"),
         ("operation-logs/definitions", "list_operation_log_definitions"),
@@ -128,6 +150,39 @@ def check_admin_queries(document: dict[str, Any]) -> None:
         if not responses["200"]["content"]["application/json"]["schema"]:
             raise ValueError(f"Missing admin query response: {name}")
         errors = {401, 422, 500, 503}
+        if path not in {"admin-users/me", "admin-users/me/permissions"}:
+            errors.add(403)
+        if name == "get_operation_log":
+            schemas = document["components"]["schemas"]
+            reason = schemas["FailureDetail"]
+            fields = {"error_code", "error_message"}
+            if (
+                set(reason["properties"]) != fields
+                or set(reason["required"]) != fields
+                or reason.get("additionalProperties") is not False
+                or any(reason["properties"][key]["type"] != "string" for key in fields)
+            ):
+                raise ValueError("Invalid failure details")
+            variants = schemas["LogDetail"]["properties"]["details"]["anyOf"]
+            for target in ("CreatedAdmin", "FailureDetail"):
+                if {"$ref": f"#/components/schemas/{target}"} not in variants:
+                    raise ValueError(f"Missing log detail type: {target}")
+            if {"type": "null"} not in variants:
+                raise ValueError("Missing nullable historical log details")
+        if name == "get_my_permissions":
+            schema = responses["200"]["content"]["application/json"]["schema"]
+            schemas = document["components"]["schemas"]
+            envelope = schemas[schema["$ref"].split("/")[-1]]
+            data = schemas[envelope["properties"]["data"]["$ref"].split("/")[-1]]
+            fields = data["properties"]
+            if (
+                set(fields) != {"is_admin", "permissions"}
+                or set(data["required"]) != set(fields)
+                or fields["is_admin"]["type"] != "boolean"
+                or fields["permissions"]["type"] != "array"
+                or fields["permissions"]["items"]["type"] != "string"
+            ):
+                raise ValueError("Invalid permissions response")
         if path.endswith("/{id}"):
             errors.add(404)
         for status in errors:
@@ -143,9 +198,8 @@ def check_institutions(document: dict[str, Any]) -> None:
     if set(snapshot["properties"]) != fields or set(snapshot["required"]) != fields:
         raise ValueError("Unexpected institution log fields")
     detail = schemas["LogDetail"]["properties"]
-    for key, target in (("institution", "InstitutionSnapshot"), ("details", "CreatedAdmin")):
-        if {"$ref": f"#/components/schemas/{target}"} not in detail[key]["anyOf"]:
-            raise ValueError(f"Unexpected log detail type: {key}")
+    if {"$ref": "#/components/schemas/InstitutionSnapshot"} not in detail["institution"]["anyOf"]:
+        raise ValueError("Unexpected log detail type: institution")
     root = "/api/v1/medical-institutions"
     expected = {
         ("", "get"): ("list_medical_institutions", "InstitutionPage"),
@@ -169,10 +223,10 @@ def check_institutions(document: dict[str, Any]) -> None:
         if op["operationId"] != name or op.get("security") != [{"AdminSession": []}]:
             raise ValueError(f"Invalid medical institution operation: {name}")
         errors = {401, 422, 500, 503}
+        errors.add(403)
         if "{id}" in suffix:
             errors.add(404)
         if method != "get":
-            errors.add(403)
             if not any(
                 p["in"] == "header" and p["name"] == "X-CSRF-Token" and p.get("required")
                 for p in op.get("parameters", ())
@@ -192,6 +246,10 @@ def check_ods(document: dict[str, Any]) -> None:
     """Reject incomplete management contracts before replacing the frontend input."""
     root = "/api/v1/ods"
     expected = {
+        ("/institution-options", "get"): (
+            "list_ods_institution_options",
+            "OdsPage_OdsInstitutionOption_",
+        ),
         ("/summary", "get"): ("get_ods_summary", "OdsSummary"),
         ("/import-batches", "get"): ("list_ods_import_batches", "OdsPage_BatchRow_"),
         ("/import-batches", "post"): ("create_ods_import_batch", "UploadReceipt"),
@@ -232,14 +290,14 @@ def check_ods(document: dict[str, Any]) -> None:
             if p["in"] == "header" and p.get("required") and p["schema"].get("type") == "string"
         }
         success = 202 if method == "post" and result in ("UploadReceipt", "ImportTask") else 200
-        models = dict.fromkeys((401, 422, 500, 503), "ErrorResponse")
+        models = dict.fromkeys((401, 403, 422, 500, 503), "ErrorResponse")
         models[success] = f"Success_{result}_"
         if "{" in path:
             models[404] = "ErrorResponse"
         if method == "post":
             if "X-CSRF-Token" not in headers:
                 raise ValueError(f"Missing ODS CSRF header: {name}")
-            models[403] = models[409] = "ErrorResponse"
+            models[409] = "ErrorResponse"
         if result == "RecordPage":
             models[409] = "ErrorResponse"
         if name in ("get_ods_file", "list_ods_raw_records"):
@@ -281,6 +339,41 @@ def check_ods(document: dict[str, Any]) -> None:
                 raise ValueError(f"Unexpected ODS response: {name} {status}")
 
 
+def check_directory(document: dict[str, Any]) -> None:
+    expected = {
+        ("permissions/tree", "get"): "get_permission_tree",
+        ("roles/{id}/permissions", "put"): "set_role_permissions",
+    }
+    for model in ("department", "role"):
+        root = model + "s"
+        for method, verb in (("get", "list"), ("post", "create")):
+            expected[root, method] = verb + "_" + (root if verb == "list" else model)
+        for method, verb in (("get", "get"), ("patch", "update"), ("delete", "delete")):
+            expected[root + "/{id}", method] = verb + "_" + model
+    for (path, method), name in expected.items():
+        op = document["paths"]["/api/v1/" + path][method]
+        codes = {
+            "401",
+            "403",
+            "422",
+            "500",
+            "503",
+            {"post": "201", "delete": "204"}.get(method, "200"),
+        }
+        if "{id}" in path:
+            codes.add("404")
+        if method != "get":
+            codes.add("409")
+            if not any(p["name"] == "X-CSRF-Token" and p.get("required") for p in op["parameters"]):
+                raise ValueError(f"Missing CSRF: {name}")
+        if (
+            op["operationId"] != name
+            or op.get("security") != [{"AdminSession": []}]
+            or not codes <= op["responses"].keys()
+        ):
+            raise ValueError(f"Invalid directory operation: {name}")
+
+
 def render(document: dict[str, Any]) -> bytes:
     if not document["openapi"].startswith("3.1.") or not document["info"]["version"]:
         raise ValueError("Expected a versioned OpenAPI 3.1 document")
@@ -297,6 +390,7 @@ def render(document: dict[str, Any]) -> bytes:
     check_sessions(document)
     check_account_writes(document)
     check_admin_queries(document)
+    check_directory(document)
     check_institutions(document)
     check_ods(document)
     captcha = paths["/api/v1/login-captchas"]["post"]

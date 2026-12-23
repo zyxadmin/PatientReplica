@@ -42,7 +42,15 @@ function normalizeFailure(error: unknown): RequestError {
       ? body.code
       : 'HTTP_ERROR'
   const message =
-    status === 401 ? '请重新登录' : status === 403 ? '没有访问权限' : '服务请求失败，请重试'
+    status === 403 && code === 'AUTH_ORIGIN_FORBIDDEN'
+      ? '请求来源不受信任，请从管理后台打开页面'
+      : status === 403 && code === 'AUTH_CSRF_INVALID'
+        ? '请求安全校验失败，请刷新页面后重试'
+        : status === 401
+          ? '请重新登录'
+          : status === 403
+            ? '没有访问权限'
+            : '服务请求失败，请重试'
   const seconds = Number(headers['retry-after'])
   return new RequestError(
     message,
@@ -54,7 +62,7 @@ function normalizeFailure(error: unknown): RequestError {
 }
 
 interface Options {
-  method: 'get' | 'post' | 'patch' | 'delete'
+  method: 'get' | 'post' | 'patch' | 'put' | 'delete'
   path: string
   signal?: AbortSignal
   csrf?: string

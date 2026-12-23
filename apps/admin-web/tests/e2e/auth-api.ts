@@ -6,6 +6,17 @@ export const loginImage = 'POST /api/v1/login-captchas'
 export const signupImage = 'POST /api/v1/registration-captchas'
 export const login = 'POST /api/v1/sessions'
 export const current = 'GET /api/v1/sessions/current'
+export const adminLeaves = [
+  'medical_institutions.change_status',
+  'medical_institutions.create',
+  'medical_institutions.update',
+  'medical_institutions.view',
+  'ods.reprocess',
+  'ods.upload',
+  'ods.view',
+  'ods.view_records',
+  'ods.void',
+]
 export const logout = 'DELETE /api/v1/sessions/current'
 export const create = 'POST /api/v1/admin-users'
 export const change = 'PATCH /api/v1/admin-users/me/password'
@@ -58,8 +69,18 @@ export class AuthApi {
     const url = new URL(request.url())
     const key = request.method() + ' ' + url.pathname
     expect(url.origin).toBe('http://127.0.0.1:5178')
+    if (['GET /api/v1/departments', 'GET /api/v1/roles'].includes(key)) {
+      expect(this.signedIn).toBe(true)
+      expect(request.headers().authorization).toBeUndefined()
+      expect(request.headers()['x-csrf-token']).toBeUndefined()
+      expect(request.postData()).toBeNull()
+      const size = Number(url.searchParams.get('page_size'))
+      expect([20, 100]).toContain(size)
+      expect(Object.fromEntries(url.searchParams)).toEqual({ page: '1', page_size: String(size) })
+      return success(route, 200, { page: 1, page_size: size, total: 0, items: [] })
+    }
     if (key === 'GET /api/v1/operation-logs')
-      expect(Object.fromEntries(url.searchParams)).toEqual({ page: '1', page_size: '20' })
+      expect(Object.fromEntries(url.searchParams)).toEqual({ page: '1', page_size: '10' })
     else expect(url.search).toBe('')
     const calls = this.calls.get(key) ?? []
     calls.push(request)
@@ -76,11 +97,17 @@ export class AuthApi {
       return custom(route)
     }
     switch (key) {
+      case 'GET /api/v1/admin-users/me/permissions':
+        expect(this.signedIn).toBe(true)
+        return success(route, 200, {
+          is_admin: true,
+          permissions: adminLeaves,
+        } satisfies components['schemas']['MyPermissions'])
       case 'GET /api/v1/operation-logs':
         return success(route, 200, {
           items: [],
           page: 1,
-          page_size: 20,
+          page_size: 10,
           total: 0,
           snapshot_id: null,
         } satisfies components['schemas']['LogPage'])

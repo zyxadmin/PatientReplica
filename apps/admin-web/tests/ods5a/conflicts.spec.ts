@@ -183,6 +183,7 @@ test('整批作废待核实时，进入同批文件仍不能重新导入或作�
   await expect(button(page, '作废文件')).toBeDisabled()
   await expect(button(page, '重新导入')).toBeDisabled()
   await button(page, '返回批次详情').click()
+  await expect(button(page, '重新核对')).toBeEnabled()
   finish(s, 'batch')
   await button(page, '重新核对').click()
   await expect(page.locator('main header:visible')).toContainText('全部作废')

@@ -161,6 +161,7 @@ export async function invalidate(
   id: string,
   reason: string,
   session: Session,
+  masked = false,
 ): Promise<VoidResult> {
   if ((scope !== 'file' && scope !== 'batch') || !enabled[scope])
     throw new RequestError('作废暂未开放', 'ODS_NOT_READY', 503)
@@ -185,7 +186,7 @@ export async function invalidate(
           v.id === id &&
           !!v.voided_at &&
           !!v.voided_by?.trim() &&
-          v.void_reason === body.void_reason &&
+          (v.void_reason === body.void_reason || (masked && v.void_reason === null)) &&
           v.recommended_action == null &&
           v.action_block_reason === 'VOIDED'
         : batchDetail(v) &&

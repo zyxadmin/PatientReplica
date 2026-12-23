@@ -21,9 +21,9 @@ from ods_retry import accept, done, initial, post, reject, totals
 from ods_retry_jobs import formula_book
 from ods_workbooks import workbook
 from test_ods_intake import api as api
+from test_ods_intake import audit_failure, result
 from test_ods_intake import keys as keys
 from test_ods_intake import request_logs as request_logs
-from test_ods_intake import result
 from test_ods_interruption import timed_out
 from test_ods_recovery import change, rows, status
 from test_ods_recovery import private_broker as private_broker
@@ -68,6 +68,9 @@ async def refusal(api, stack, entry, code=409, **kwargs):
             "guarded rescan", response.status_code, "queue before/after", depth, stack.queue.qsize()
         )
     assert before == await snapshot(api) and stack.queue.qsize() == depth
+    if code not in (401, 403):
+        action = "ods.rescan_file" if kwargs.get("action") == "rescan" else "ods.retry_failed_rows"
+        events.append(audit_failure(api, response, action))
     assert events == api.events and {p.name: p.read_bytes() for p in api.root.iterdir()} == files
     return result(response, code)
 
@@ -376,7 +379,10 @@ async def test_parallel_and_late_replay(api, transport):
     (job,) = [t for t in history["items"] if t["id"] != entry["task_id"]]
     assert job["parent_task_id"] == entry["task_id"] and job["task_type"] == 1
     assert result(success, 202)["id"] == job["id"]
-    (event,) = [e for e in api.events if e.action == "ods.retry_failed_rows"]
+    (event,) = [e for e in api.events if e.action == "ods.retry_failed_rows" and e.success]
+    audit_failure(api, conflict, "ods.retry_failed_rows")
+    audit_failure(api, replies[2], "ods.rescan_file")
+    assert len([e for e in api.events if e.action == "ods.retry_failed_rows"]) == 2
     assert event.request_id == success.headers["x-request-id"] and event.operator_id == 2
     assert transport.queue.qsize() == 1
     new = dict(entry, task_id=job["id"])

@@ -1,6 +1,15 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.mysql import CHAR, DATETIME, INTEGER, TINYINT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +28,8 @@ class AdminUser(Base):
         UniqueConstraint("phone", name="uq_admin_users_phone"),
         UniqueConstraint("email", name="uq_admin_users_email"),
         Index("ix_admin_users_created_by", "created_by"),
+        Index("ix_admin_users_active_admin", "is_admin", "status", "id"),
+        CheckConstraint("is_admin IN (0,1)", name="ck_admin_users_is_admin"),
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_bin", "mysql_engine": "InnoDB"},
     )
 
@@ -30,6 +41,8 @@ class AdminUser(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     password_version: Mapped[int] = mapped_column(INTEGER(unsigned=True), server_default=text("1"))
     status: Mapped[int] = mapped_column(TINYINT, server_default=text("1"))
+    is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("0"))
+    version: Mapped[int] = mapped_column(INTEGER(unsigned=True), server_default=text("1"))
     must_change_password: Mapped[bool] = mapped_column(Boolean, server_default=text("0"))
     created_by: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("admin_users.id", name="fk_admin_users_created_by")

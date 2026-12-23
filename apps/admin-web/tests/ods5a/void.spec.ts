@@ -300,3 +300,61 @@ test('在同一会话作废后用新键发送同一机构的相同文件', async
   expect(new Set(keys).size).toBe(2)
   expect(s.writes.length).toBe(3)
 })
+for (const scope of ['file', 'batch'] as const) {
+  test('S7 作废开关开启时仅概况不能作废 ' + scope, async ({ page }) => {
+    const s = await scenario(page)
+    await page.route('**/api/v1/admin-users/me/permissions', (r) =>
+      success(r, { is_admin: false, permissions: ['ods.view'] }),
+    )
+    s.batch.batch_name = null
+    for (const f of s.files) f.file_name = '文件 ' + f.id + '.xlsx'
+    await page.goto('/ods?batch=' + initial.id + (scope === 'file' ? '&file=31' : ''))
+    await expect(
+      page.getByLabel(scope === 'file' ? '导入任务列表' : '批次文件列表', { exact: true }),
+    ).toBeVisible()
+    await expect(button(page, label[scope])).toHaveCount(0)
+    expect(s.writes).toHaveLength(0)
+  })
+  test('S7 仅概况与作废，允许脱敏回执且不读取原始记录 ' + scope, async ({ page, api }) => {
+    const s = await scenario(page)
+    const raw: string[] = []
+    page.on('request', (r) => {
+      const u = new URL(r.url())
+      if (
+        u.searchParams.has('batch_name') ||
+        /\/api\/v1\/ods\/(sheets\/|files\/\d+\/field-dictionary)/.test(u.pathname) ||
+        'x-ods-patient-no' in r.headers()
+      )
+        raw.push(u.pathname)
+    })
+    await page.route('**/api/v1/admin-users/me/permissions', (r) =>
+      success(r, { is_admin: false, permissions: ['ods.view', 'ods.void'] }),
+    )
+    s.batch.batch_name = null
+    for (const f of s.files) f.file_name = '文件 ' + f.id + '.xlsx'
+    s.post = async (r) => {
+      finish(s, scope)
+      s.files = s.files.map((f) => ({ ...f }))
+      for (const f of s.files) {
+        f.file_name = '文件 ' + f.id + '.xlsx'
+        f.void_reason = null
+      }
+      s.batch = { ...s.batch, batch_name: null }
+      await success(r, scope === 'file' ? s.files[0] : s.batch)
+    }
+    await page.goto('/ods?batch=' + initial.id + (scope === 'file' ? '&file=31' : ''))
+    await expect(button(page, label[scope])).toBeEnabled()
+    await expect(button(page, '重新导入')).toHaveCount(0)
+    await (await confirm(page, scope)).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: scope === 'file' ? '文件已作废' : '本批有效文件已全部作废' }),
+    ).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(/待核对|无法确认|提交结果未知/)
+    expect(s.writes).toHaveLength(1)
+    checkWrite(s.writes[0]!, scope, api.identity.csrf_token)
+    expect(raw).toEqual([])
+  })
+}

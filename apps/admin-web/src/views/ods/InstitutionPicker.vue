@@ -3,12 +3,11 @@ import { computed, ref, onMounted } from 'vue'
 import { ElSelect, ElOption, ElButton, ElIcon } from 'element-plus'
 import { OfficeBuilding, Search } from '@element-plus/icons-vue'
 import 'element-plus/es/components/select/style/css'
-import { listInstitutions, type InstitutionRow } from '@/api/medicalInstitutions'
-import { mockMode } from '@/api/ods'
+import { listInstitutionOptions, mockMode, type Schema } from '@/api/ods'
 import { useRead } from './read'
 const model = defineModel<string | null>()
 const props = defineProps<{ enabledOnly?: boolean; disabled?: boolean }>()
-type Item = Pick<InstitutionRow, 'id' | 'institution_name'>
+type Item = Schema['OdsInstitutionOption']
 const items = ref<Item[]>([])
 const { data, loading, error, run } = useRead<{ items: Item[]; total: number }>()
 const term = ref(''),
@@ -23,17 +22,15 @@ async function search(text: string, n = 1) {
       const matches = institutions.filter((a) => a.institution_name.includes(text))
       return { items: matches, total: matches.length }
     }
-    const result = await listInstitutions(
+    return listInstitutionOptions(
       {
         institution_name: text.trim() || undefined,
         page: n,
         page_size: 20,
-        status: props.enabledOnly ? 1 : undefined,
+        purpose: props.enabledOnly ? 'upload' : 'filter',
       },
       signal,
     )
-    if (props.enabledOnly && result.items.some((item) => item.status !== 1)) throw new Error()
-    return result
   })
   if (data.value) {
     items.value = [...(n === 1 ? [] : items.value), ...data.value.items]

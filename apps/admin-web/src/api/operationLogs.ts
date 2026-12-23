@@ -133,6 +133,49 @@ function validInstitution(value: unknown): value is Schema['InstitutionSnapshot'
   )
 }
 
+function validAccount(value: unknown): value is Schema['AccountChange'] {
+  return (
+    isRecord(value) &&
+    id(value.id) &&
+    Object.keys(value).every((key) =>
+      ['id', 'changed_fields', 'is_admin', 'status'].includes(key),
+    ) &&
+    (value.changed_fields == null ||
+      (Array.isArray(value.changed_fields) &&
+        value.changed_fields.every(
+          (field) => field === 'real_name' || field === 'phone' || field === 'email',
+        ))) &&
+    (value.is_admin == null || typeof value.is_admin === 'boolean') &&
+    (value.status == null || value.status === 0 || value.status === 1)
+  )
+}
+
+function validDirectory(value: unknown) {
+  return (
+    isRecord(value) &&
+    id(value.id) &&
+    (value.name == null || typeof value.name === 'string') &&
+    (value.status == null || value.status === 0 || value.status === 1) &&
+    (value.changed_fields == null ||
+      (Array.isArray(value.changed_fields) &&
+        value.changed_fields.every((x) => x === 'name' || x === 'description'))) &&
+    [value.added, value.removed].every(
+      (list) => list == null || (Array.isArray(list) && list.every((x) => typeof x === 'string')),
+    )
+  )
+}
+function validMembership(value: unknown) {
+  return (
+    isRecord(value) &&
+    id(value.id) &&
+    [
+      value.added_departments,
+      value.removed_departments,
+      value.added_roles,
+      value.removed_roles,
+    ].every((list) => Array.isArray(list) && list.every(id))
+  )
+}
 export async function getLog(
   logId: operations['get_operation_log']['parameters']['path']['id'],
   signal: AbortSignal,
@@ -146,16 +189,30 @@ export async function getLog(
         !validRow(data) ||
         data.id !== logId ||
         typeof data.request_id !== 'string' ||
+        (data.account != null && !validAccount(data.account)) ||
+        (data.directory != null && !validDirectory(data.directory)) ||
+        (data.membership != null && !validMembership(data.membership)) ||
         (data.institution != null && !validInstitution(data.institution))
       )
         return false
       const d = data.details
+      if (d === null) return true
+      if (!isRecord(d)) return false
+      if (!data.success) {
+        return (
+          Object.keys(d).length === 2 &&
+          typeof d.error_code === 'string' &&
+          !!d.error_code.trim() &&
+          typeof d.error_message === 'string' &&
+          !!d.error_message.trim()
+        )
+      }
       return (
-        d === null ||
-        (isRecord(d) &&
-          id(d.id) &&
-          typeof d.username === 'string' &&
-          typeof d.real_name === 'string')
+        data.action === 'admin_users.create' &&
+        !('error_code' in d || 'error_message' in d) &&
+        id(d.id) &&
+        typeof d.username === 'string' &&
+        typeof d.real_name === 'string'
       )
     },
     signal,

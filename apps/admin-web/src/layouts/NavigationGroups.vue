@@ -1,13 +1,54 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import SidebarSearch from './SidebarSearch.vue'
 import { useRoute } from 'vue-router'
 import { ElIcon } from 'element-plus'
-import { ArrowDown, Coin, Cpu, Collection } from '@element-plus/icons-vue'
-import { sections } from '@/router/sections'
+import { ArrowDown, Coin, Cpu, Collection, Setting, Monitor } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { systemGroup, sections, institutionsPath, odsPath } from '@/router/sections'
 import { useLayoutStore } from '@/stores/useLayoutStore'
 
 const props = defineProps<{ mobile?: boolean }>()
-const icons: Record<string, typeof Cpu> = { 数据中心: Coin, 模型中心: Cpu, 知识库管理: Collection }
+const auth = useAuthStore()
+const visibleGroups = computed(() =>
+  !auth.user
+    ? []
+    : auth.isAdmin
+      ? props.mobile
+        ? sections
+        : [systemGroup, ...sections]
+      : sections
+          .map((group) => ({
+            ...group,
+            items: group.items.filter(
+              (item) =>
+                (item.path === institutionsPath && auth.canVisitInstitutions) ||
+                (item.path === odsPath && auth.canViewOds),
+            ),
+          }))
+          .filter((group) => group.items.length),
+)
+const query = ref('')
+const keyword = computed(() => (auth.user ? query.value.trim() : ''))
+const health = { title: '系统状态', path: '/health' }
+const matches = computed(() => {
+  const items = visibleGroups.value.flatMap((group) =>
+    group.items.filter(
+      (item) => group.title.includes(keyword.value) || item.title.includes(keyword.value),
+    ),
+  )
+  if (health.title.includes(keyword.value)) items.push(health)
+  return items
+})
+function choose() {
+  if (keyword.value) root.value?.querySelector<globalThis.HTMLAnchorElement>('.matches a')?.click()
+}
+const icons: Record<string, typeof Cpu> = {
+  [systemGroup.title]: Setting,
+  数据中心: Coin,
+  模型中心: Cpu,
+  知识库管理: Collection,
+}
 const route = useRoute()
 const layout = useLayoutStore()
 const narrow = globalThis.matchMedia('(max-width: 991px)')
@@ -24,6 +65,11 @@ function toggle(title: string, event: globalThis.MouseEvent) {
   open.value = open.value === title ? '' : title
 }
 function escape() {
+  if (keyword.value) {
+    query.value = ''
+    root.value?.querySelector('input')?.focus()
+    return
+  }
   if (!open.value) return
   open.value = ''
   trigger?.focus()
@@ -40,8 +86,9 @@ function resized() {
   isNarrow.value = narrow.matches
 }
 watch(
-  [() => route.path, flyout],
+  [() => route.path, flyout, () => auth.user?.id],
   () => {
+    query.value = ''
     open.value = flyout.value || props.mobile ? '' : active.value
   },
   { immediate: true },
@@ -59,32 +106,57 @@ if (!props.mobile) {
 </script>
 <template>
   <div ref="groups" class="groups" :class="{ flyout, mobile }" @keydown.esc="escape">
-    <div v-for="(group, i) in sections" :key="group.title" class="group">
-      <button
-        class="parent"
-        type="button"
-        :class="{ active: active === group.title }"
-        :title="flyout ? group.title : undefined"
-        :aria-label="group.title"
-        :aria-expanded="open === group.title"
-        :aria-controls="prefix + i"
-        @click="toggle(group.title, $event)"
-      >
-        <ElIcon v-if="!mobile" :size="18"><component :is="icons[group.title]" /></ElIcon>
-        <template v-if="!flyout"
-          >{{ group.title }}<ElIcon class="chevron" :size="12"><ArrowDown /></ElIcon
-        ></template>
-      </button>
-      <div :id="prefix + i" v-show="open === group.title" class="children">
-        <strong v-if="flyout">{{ group.title }}</strong>
-        <template v-for="item in group.items" :key="item.title">
-          <RouterLink v-if="item.path" :to="item.path" @click="(mobile || flyout) && (open = '')">{{
-            item.title
-          }}</RouterLink>
-          <button v-else type="button" disabled>{{ item.title }}</button>
-        </template>
-      </div>
+    <SidebarSearch v-if="!mobile && auth.user" v-show="!flyout" v-model="query" @choose="choose" />
+    <div v-if="keyword" class="matches">
+      <p v-if="!matches.length" role="status">未找到匹配的菜单</p>
+      <template v-for="item in matches" :key="item.title">
+        <RouterLink v-if="item.path" :to="item.path" @click="query = ''">{{
+          item.title
+        }}</RouterLink>
+        <button v-else type="button" disabled>{{ item.title }}</button>
+      </template>
     </div>
+    <template v-else>
+      <div v-for="(group, i) in visibleGroups" :key="group.title" class="group">
+        <button
+          class="parent"
+          type="button"
+          :class="{ active: active === group.title }"
+          :title="flyout ? group.title : undefined"
+          :aria-label="group.title"
+          :aria-expanded="open === group.title"
+          :aria-controls="prefix + i"
+          @click="toggle(group.title, $event)"
+        >
+          <ElIcon v-if="!mobile" :size="19"><component :is="icons[group.title]" /></ElIcon>
+          <template v-if="!flyout"
+            >{{ group.title }}<ElIcon class="chevron" :size="12"><ArrowDown /></ElIcon
+          ></template>
+        </button>
+        <div :id="prefix + i" v-show="open === group.title" class="children">
+          <strong v-if="flyout">{{ group.title }}</strong>
+          <template v-for="item in group.items" :key="item.title">
+            <RouterLink
+              v-if="item.path"
+              :to="item.path"
+              @click="(mobile || flyout) && (open = '')"
+              >{{ item.title }}</RouterLink
+            >
+            <button v-else type="button" disabled>{{ item.title }}</button>
+          </template>
+        </div>
+      </div>
+      <RouterLink
+        v-if="!mobile"
+        class="parent health"
+        :to="health.path"
+        aria-label="系统状态"
+        :title="flyout ? health.title : undefined"
+      >
+        <ElIcon :size="19" aria-hidden="true"><Monitor /></ElIcon
+        ><span v-show="!flyout">{{ health.title }}</span>
+      </RouterLink>
+    </template>
   </div>
 </template>
 <style scoped lang="scss">
@@ -140,10 +212,85 @@ a:hover {
   color: var(--color-action);
   font-weight: 600;
 }
-.flyout {
+.groups:not(.mobile) {
+  --accent: var(--nav-blue);
+  :root.dark & {
+    --accent: var(--color-action);
+  }
+  .parent {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 15px;
+    min-height: 46px;
+    padding-inline: 10px;
+    .el-icon {
+      color: var(--text-secondary);
+    }
+  }
+  .health .el-icon::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: -1px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-success-dot);
+    box-shadow: 0 0 0 2px var(--bg-surface);
+  }
+  .health.router-link-active,
+  .matches .router-link-active,
+  .children .router-link-active {
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .matches p {
+    padding: 12px 8px;
+    color: var(--text-muted);
+  }
+}
+.groups:not(.mobile):not(.flyout) {
+  .children {
+    margin: 0 0 8px 19px;
+    padding: 0 0 0 9px;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 15%, var(--bg-surface));
+    > * {
+      position: relative;
+      padding: 8px 8px 8px 27px;
+      min-height: 38px;
+    }
+    > * + * {
+      margin-top: 3px;
+    }
+    .router-link-active::before,
+    .router-link-active::after {
+      content: '';
+      position: absolute;
+      background: var(--accent);
+    }
+    .router-link-active::before {
+      top: 0;
+      bottom: 0;
+      left: -11px;
+      width: 2px;
+    }
+    .router-link-active::after {
+      left: 11px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+  }
+}
+.groups.flyout {
   .parent {
     padding-inline: 0;
     justify-content: center;
+  }
+  .parent.active {
+    color: var(--color-action);
   }
   .children {
     position: absolute;

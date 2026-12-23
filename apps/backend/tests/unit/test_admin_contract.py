@@ -33,9 +33,15 @@ def test_protected_account_contract():
     change = operation(
         "/api/v1/admin-users/me/password", "patch", "change_own_password", {400, 409}
     )
+    assert set(paths["/api/v1/admin-users/{id}"]) == {"get", "patch"}
+    assert set(paths["/api/v1/admin-users/{id}/status"]) == {"patch"}
     assert "requestBody" not in image
     for op, names, optional in [
-        (create, {"username", "real_name", "phone", "captcha_id", "captcha_code"}, {"email"}),
+        (
+            create,
+            {"username", "real_name", "phone", "captcha_id", "captcha_code"},
+            {"email", "is_admin", "memberships"},
+        ),
         (change, {"current_password", "new_password"}, set()),
     ]:
         assert op["requestBody"]["required"]
@@ -61,15 +67,17 @@ def test_protected_account_contract():
     for path in log_paths:
         assert set(paths[path]) == {"get"}
         assert paths[path]["get"]["security"] == [{"AdminSession": []}]
+    assert set(paths["/api/v1/admin-users/me/permissions"]) == {"get"}
     # test_institution_contract independently checks all methods on these exact paths.
     institution_paths = {
         "/api/v1/medical-institutions" + suffix
         for suffix in ("", "/next-code", "/summary", "/{id}", "/{id}/status")
     }
-    # Only these 18 operations leave the original count. An extra method must still fail.
+    # Only these 19 operations leave the original count. An extra method must still fail.
     ods_paths = {
         "/api/v1/ods/" + suffix
         for suffix in (
+            "institution-options",
             "summary",
             "import-batches",
             "import-batches/{batch_id}",
@@ -102,5 +110,5 @@ def test_protected_account_contract():
             for path, item in paths.items()
             if path not in log_paths and path not in institution_paths and path not in ods_paths
         )
-        == 13
+        == 28
     )

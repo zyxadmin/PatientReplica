@@ -57,7 +57,34 @@ async function read<T>(
   return response.data
 }
 
+function permissions(value: unknown): value is Schema['MyPermissions'] {
+  return (
+    isRecord(value) &&
+    typeof value.is_admin === 'boolean' &&
+    Array.isArray(value.permissions) &&
+    value.permissions.every(
+      (code, index, codes) => nonempty(code) && (index === 0 || codes[index - 1] < code),
+    )
+  )
+}
+function profile(value: unknown): value is Schema['AdminProfile'] {
+  return (
+    isRecord(value) &&
+    nonempty(value.id) &&
+    nonempty(value.real_name) &&
+    nonempty(value.username) &&
+    nonempty(value.phone) &&
+    (value.email === null || typeof value.email === 'string') &&
+    typeof value.status === 'number' &&
+    nonempty(value.password_updated_at) &&
+    Number.isFinite(Date.parse(value.password_updated_at)) &&
+    nonempty(value.created_at)
+  )
+}
 export const authApi = {
+  permissions: (signal: AbortSignal) =>
+    read('/api/v1/admin-users/me/permissions', 'get', 200, permissions, signal),
+  profile: (signal: AbortSignal) => read('/api/v1/admin-users/me', 'get', 200, profile, signal),
   current: (signal: AbortSignal) => read('/api/v1/sessions/current', 'get', 200, identity, signal),
   loginImage: (signal: AbortSignal) => read('/api/v1/login-captchas', 'post', 201, picture, signal),
   login: (body: Schema['Login'], signal: AbortSignal) =>
@@ -74,23 +101,45 @@ export const authApi = {
 
 const messages: Record<string, string> = {
   AUTH_INVALID_CREDENTIALS: '用户名或密码错误',
-  AUTH_FORBIDDEN: '请求校验失败，请刷新页面后重试',
+  AUTH_FORBIDDEN: '没有操作权限',
   CURRENT_PASSWORD_INVALID: '当前密码错误',
   PASSWORD_UNCHANGED: '新密码不能与当前密码相同',
   CAPTCHA_INVALID: '验证码有误或已失效，请输入新图中的字符',
+  INVALID_DEPARTMENT: '部门不可用，请重新选择。',
+  INVALID_ROLE: '角色已停用或与部门不匹配，请重新选择。',
   COMMON_VALIDATION_ERROR: '请检查填写内容的格式和长度',
   AUTH_DEPENDENCY_UNAVAILABLE: '服务暂不可用，请稍后再试',
 }
+export function uncertainWrite(error: unknown) {
+  return (
+    !(error instanceof RequestError) ||
+    !error.status ||
+    error.status >= 500 ||
+    error.code === 'INVALID_RESPONSE'
+  )
+}
+export function needsAccountCheck(error: unknown) {
+  return (
+    uncertainWrite(error) ||
+    (error instanceof RequestError && error.status === 409 && error.code === 'WRITE_CONFLICT')
+  )
+}
 export function explain(error: unknown, write?: '开户' | '改密') {
+  if (write === '开户' && needsAccountCheck(error)) {
+    const reason = uncertainWrite(error) ? '开户结果无法确认。' : '开户遇到并发写入冲突。'
+    const id = error instanceof RequestError ? error.requestId : undefined
+    return (
+      reason +
+      '请关闭窗口并刷新列表，按用户名核实。确认未创建后，再用新验证码开户。' +
+      (id ? ' 请求编号 ' + id : '')
+    )
+  }
   if (!(error instanceof RequestError)) return '请求失败'
-  if (
-    write &&
-    (!error.status ||
-      (error.status >= 500 && error.status !== 503) ||
-      error.code === 'INVALID_RESPONSE')
-  ) {
-    const hint = write === '开户' ? '请勿重复提交，请联系管理员核实。' : '请用新密码重新登录确认。'
-    return write + '结果无法确认，' + hint + (error.requestId ? ' 请求编号 ' + error.requestId : '')
+  if (write === '改密' && error.status !== 503 && uncertainWrite(error)) {
+    return (
+      '改密结果无法确认，请用新密码重新登录确认。' +
+      (error.requestId ? ' 请求编号 ' + error.requestId : '')
+    )
   }
   if (error.status === 429)
     return error.retryAfter

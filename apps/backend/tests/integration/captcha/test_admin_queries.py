@@ -21,7 +21,17 @@ OPTIONS = BASE + "/options"
 DETAIL = BASE + "/18"
 ENDPOINTS = (BASE, OPTIONS, DETAIL)
 CHOICE = {"id", "username", "real_name"}
-ROW = CHOICE | {"phone", "email", "status", "created_by", "created_by_name", "created_at"}
+ROW = CHOICE | {
+    "departments",
+    "is_admin",
+    "version",
+    "phone",
+    "email",
+    "status",
+    "created_by",
+    "created_by_name",
+    "created_at",
+}
 
 
 async def snapshot(ctx):
@@ -152,6 +162,9 @@ async def test_full_contacts_and_no_private_fields(directory):
     assert datetime.fromisoformat(created) == datetime(2026, 1, 18, tzinfo=UTC)
     assert row == dict(
         id="18",
+        departments=[],
+        is_admin=False,
+        version=1,
         username="staff_18",
         real_name="组员18",
         status=0,
@@ -164,7 +177,8 @@ async def test_full_contacts_and_no_private_fields(directory):
     assert datetime.fromisoformat(detail.pop("updated_at")) == datetime(2026, 2, 1, 12, tzinfo=UTC)
     changed = datetime.fromisoformat(detail.pop("password_updated_at"))
     assert changed == datetime(2026, 1, 31, 3, 4, 5, tzinfo=UTC)
-    assert detail == row | {"created_at": created}
+    assert detail == row | {"created_at": created, "memberships": []}
+    await page(c, BASE, [USER_ID], 1, is_admin=True)
     first = await fetch(c, BASE + "/1")
     assert first["email"] is first["created_by"] is first["created_by_name"] is None
     assert (await fetch(c, BASE + "/" + USER_ID))["id"] == USER_ID

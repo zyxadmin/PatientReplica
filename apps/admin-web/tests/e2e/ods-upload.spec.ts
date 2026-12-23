@@ -49,7 +49,7 @@ async function prepare(
   await page.goto('/ods')
   await expect(button(page, '十二月随访汇总')).toBeVisible()
   const queries: URL[] = []
-  await page.route('**/api/v1/medical-institutions?*', async (route) => {
+  await page.route('**/api/v1/ods/institution-options?*', async (route) => {
     queries.push(new URL(route.request().url()))
     await success(route, { items: [institution], page: 1, page_size: 20, total: 1 })
   })
@@ -59,7 +59,12 @@ async function prepare(
   await dialog.getByRole('combobox', { name: '医疗机构' }).click()
   await page.getByRole('option', { name: institution.institution_name }).click()
   expect(queries.length).toBeGreaterThan(0)
-  for (const q of queries) expect(q.searchParams.get('status')).toBe('1')
+  for (const q of queries)
+    expect(Object.fromEntries(q.searchParams)).toEqual({
+      purpose: 'upload',
+      page: '1',
+      page_size: '20',
+    })
   await dialog.locator('input[type=file]').setInputFiles(files.slice(0, count))
   return { writes, dialog, submit: button(page, '提交导入') }
 }

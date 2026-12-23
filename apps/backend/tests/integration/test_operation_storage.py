@@ -39,6 +39,11 @@ def test_upgrade_and_idempotence(mysql, tmp_path):
                 assert await conn.scalar(text("SELECT username FROM admin_users")) == "example"
                 assert set(await conn.scalars(text("SHOW TABLES"))) == {
                     "admin_users",
+                    "departments",
+                    "roles",
+                    "user_departments",
+                    "user_roles",
+                    "role_permissions",
                     "operation_logs",
                     "medical_institution",
                     "alembic_version",
@@ -81,6 +86,6 @@ def test_upgrade_and_idempotence(mysql, tmp_path):
 
     migrate("upgrade", "20261217_01")
     asyncio.run(run(True))
-    migrate("upgrade", "head")
+    migrate("-x", "rbac_admin_id=1", "upgrade", "head")
     migrate("check")
     asyncio.run(run(False))

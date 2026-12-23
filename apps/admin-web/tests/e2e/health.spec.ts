@@ -101,7 +101,7 @@ test('未知路由、侧栏、键盘弹层与主题', async ({ page }) => {
   const menu = page.getByRole('menu')
   await expect(menu.getByText('fang_ning')).toBeVisible()
   const items = menu.getByRole('menuitem')
-  await expect(items).toHaveText(['修改密码', '退出登录'])
+  await expect(items).toHaveText(['个人资料', '修改密码', '退出登录'])
   for (const item of await items.all()) {
     await expect(item).toBeEnabled()
   }
@@ -127,7 +127,15 @@ test('桌面与窄屏仅表格内部横向滚动', async ({ page }) => {
   for (const width of [1440, 1280, 1024, 800, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     const nav = page.getByRole('navigation', { name: width >= 768 ? '主导航' : '移动导航' })
-    await expect(nav.getByRole('link')).toHaveText(['操作日志', '管理员管理', '系统状态'])
+    if (width >= 768) await nav.getByRole('button', { name: '系统管理' }).click()
+    await expect(nav.getByRole('link')).toHaveText([
+      '操作日志',
+      '管理员管理',
+      '部门管理',
+      '角色管理',
+      '系统状态',
+    ])
+    if (width >= 768) await nav.getByRole('button', { name: '系统管理' }).press('Escape')
     await expect(page.getByRole('button', { name: '重新检查' })).toBeInViewport()
     const account = page.getByRole('button', { name: '方宁，用户菜单' })
     await expect(account).toBeInViewport({ ratio: 1 })

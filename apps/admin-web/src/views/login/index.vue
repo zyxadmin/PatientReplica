@@ -57,8 +57,15 @@ async function submit() {
     )
     if (signal.aborted) return
     draft.password = ''
+    // 登录成功已消费验证码。若权限请求立即失效，原登录页会继续使用。
+    draft.code = ''
+    image.value = undefined
     auth.accept(identity)
-    if (auth.user) await router.replace({ name: 'operation-logs' })
+    if (auth.user) await router.replace({ name: 'home' })
+    if (auth.notice === expiredNotice) {
+      expired.value = true
+      auth.notice = ''
+    }
   } catch (error) {
     if (signal.aborted) return
     notice.value = explain(error)

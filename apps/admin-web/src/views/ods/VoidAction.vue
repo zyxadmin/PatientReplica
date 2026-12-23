@@ -109,7 +109,7 @@ async function send() {
   const original = plan.value
   if (!open.value || !confirming.value || !original || busy.value || invalid.value) return
   const latest = await review()
-  if (!latest || disposed) return
+  if (!auth.canVoid || !latest || disposed) return
   if (!sameScope(original, latest) || !open.value || unavailable.value) {
     open.value = false
     message.value = '作废范围或文件状态已变化，请重新确认。'
@@ -122,7 +122,7 @@ async function send() {
   let refusal = ''
   const result = await write.submit(
     async (session) => {
-      const receipt = await invalidate(scope, target.id, draft.value, session)
+      const receipt = await invalidate(scope, target.id, draft.value, session, !auth.canReadRecords)
       if (
         receipt.institution_id !== target.institution_id ||
         (isFile(target) &&
@@ -138,6 +138,7 @@ async function send() {
     (err) => {
       if (!(err instanceof RequestError)) return
       status = err.status
+      if (status === 403) state.release(target)
       if (status === 409 && err.code === 'ODS_ACTIVE_TASK')
         refusal = '有文件正在等待或正在导入，请在任务结束后再操作。'
       if (status === 409 && err.code === 'ODS_ALREADY_VOIDED')

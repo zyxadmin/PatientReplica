@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/stores/useAuthStore'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import {
@@ -29,6 +30,7 @@ function parseFilters(query: LocationQuery) {
 }
 
 export function useInstitutions() {
+  const auth = useAuthStore()
   const route = useRoute(),
     router = useRouter()
   const filters = computed(() => parseFilters(route.query))
@@ -58,6 +60,7 @@ export function useInstitutions() {
   const pages = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / size.value)))
   const { loading, error, run } = useAdminRead('未找到医疗机构服务')
   function load() {
+    if (!auth.canReadInstitutions) return
     const params: InstitutionQuery = { ...filters.value, page: page.value, page_size: size.value }
     void run(
       (signal) => listInstitutions(params, signal),

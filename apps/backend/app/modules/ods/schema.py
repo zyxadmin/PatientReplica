@@ -15,7 +15,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from app.common.responses import ErrorResponse
-from app.modules.medical_institutions.schema import InstitutionId
+from app.modules.medical_institutions.schema import InstitutionId, Name
 
 
 def _check_id(value: str) -> str:
@@ -40,6 +40,16 @@ class PageQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)
+
+
+class InstitutionOptionQuery(PageQuery):
+    purpose: Literal["upload", "filter"]
+    institution_name: Name | None = None
+
+
+class OdsInstitutionOption(BaseModel):
+    id: InstitutionId
+    institution_name: str
 
 
 class BatchQuery(PageQuery):
@@ -233,7 +243,7 @@ class OdsSummary(RowCounts):
 class BatchRow(RowCounts):
     id: OdsId
     batch_no: str
-    batch_name: str | None
+    batch_name: str | None = Field(description="仅有概况权限时为空")
     institution_id: InstitutionId
     institution_name: str
     data_start_date: date | None
@@ -252,7 +262,7 @@ class BatchDetail(BatchRow):
 class FileRow(RowCounts):
     id: OdsId
     batch_id: OdsId
-    file_name: str
+    file_name: str = Field(description="仅有概况权限时以文件 ID 代替原名")
     file_type: Literal["XLSX", "XLS"]
     file_size: Count = Field(description="文件字节数")
     sheet_count: Count
@@ -321,7 +331,7 @@ class SheetRow(RowCounts):
     id: OdsId
     file_id: OdsId
     sheet_no: Position
-    sheet_name: str
+    sheet_name: str = Field(description="仅有概况权限时以序号代替原名")
     sheet_type: Literal["BUSINESS", "DICTIONARY", "UNKNOWN"]
     data_domain: str | None = Field(description="完整数据域名，字典或未确定时为空")
     status: ProcessingStatus

@@ -94,6 +94,8 @@ def check_schema(connection):
         "password_hash",
         "password_version",
         "status",
+        "is_admin",
+        "version",
         "must_change_password",
         "created_by",
         "created_at",
@@ -104,6 +106,11 @@ def check_schema(connection):
     assert schema.get_pk_constraint("admin_users")["constrained_columns"] == ["id"]
     assert columns["id"]["autoincrement"]
     assert columns["password_version"]["type"].unsigned
+    assert columns["version"]["type"].unsigned
+    assert any(
+        index["column_names"] == ["is_admin", "status", "id"]
+        for index in schema.get_indexes("admin_users")
+    )
     for field, length in {
         "username": 50,
         "real_name": 50,

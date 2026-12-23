@@ -13,11 +13,61 @@ from tests.integration import test_ods_launch as launch
 from tests.integration import test_quickstart as quick
 from tests.integration.test_local_first_admin import stack as local_stack  # noqa: F401
 
+HEAD = "20261222_02"
+SCHEMA = "20261222_01"
+
 
 def test_release_revision():
     scripts = ScriptDirectory(str(quick.ROOT / "apps/backend/migrations"))
-    assert scripts.get_heads() == [launch.HEAD]
+    assert scripts.get_heads() == [HEAD]
+    assert scripts.get_revision(HEAD).down_revision == SCHEMA
+    assert scripts.get_revision(SCHEMA).down_revision == launch.HEAD
     assert scripts.get_revision(launch.HEAD).down_revision == "20261218_03"
+
+
+def check_current_install(stack):
+    assert stack.sql(launch.VERSION) == HEAD
+    assert stack.sql("SELECT is_admin,status,version FROM admin_users") == "1\t1\t1"
+    assert {"departments", "roles", "user_departments", "user_roles", "role_permissions"} <= set(
+        stack.sql("SHOW TABLES").splitlines()
+    )
+    columns = stack.sql("SHOW COLUMNS FROM raw_import_task")
+    assert {
+        "dispatch_attempts",
+        "next_dispatch_at",
+        "last_confirmed_at",
+        "lease_expires_at",
+        "triggered_by",
+    } <= {row.split()[0] for row in columns.splitlines()}
+    indexes = stack.sql("SHOW INDEX FROM raw_import_task")
+    assert {"ix_raw_task_dispatch", "ix_raw_task_lease"} <= {
+        row.split()[2] for row in indexes.splitlines()
+    }
+
+
+def check_pending_install_refused(stack):
+    # Only this fresh Compose test project. A populated RBAC database cannot be downgraded.
+    assert launch.snapshot(stack) == (("0", "0", "0", "0"), "")
+    writers = [*launch.ROLES, "api", "worker", "operation-log-worker"]
+    if isinstance(stack, quick.Stack):
+        writers.append("web")
+    stack.dc("stop", *writers)
+    stack.sql("UPDATE admin_users SET is_admin=0")
+    stack.sql(f"UPDATE alembic_version SET version_num='{SCHEMA}'")
+    assert stack.sql(launch.VERSION) == SCHEMA
+    schema = quick.schema(stack)
+    before = stack.sql(quick.ACCOUNT)
+    stack.dc("down")
+    if isinstance(stack, quick.Stack):
+        quick.expect_refusal(stack, "QUICKSTART_OUTDATED")
+    else:
+        result = stack.local()
+        assert result.returncode != 0 and "migrate" in result.stdout.lower()
+    assert not set(stack.dc("ps", "--status", "running", "--services").split()) & set(writers)
+    assert stack.sql(launch.VERSION) == SCHEMA and quick.schema(stack) == schema
+    assert stack.sql("SELECT is_admin FROM admin_users") == "0"
+    if stack.sql(quick.ACCOUNT) != before:
+        pytest.fail("existing account changed")
 
 
 @pytest.fixture
@@ -113,7 +163,7 @@ def test_install_restart_and_refusal(mode, request, tmp_path):
         stack.secret.unlink()
         password = stack.password
     launch.check_running(stack)
-    launch.check_head(stack)
+    check_current_install(stack)
     quick.check_password(password, quick.receipt(stack)[1])
     before = stack.sql(quick.ACCOUNT)
     if mode == "quick":
@@ -128,8 +178,7 @@ def test_install_restart_and_refusal(mode, request, tmp_path):
         stack.local().check_returncode()
         stack.local("verify").check_returncode()
     launch.check_running(stack)
-    launch.check_head(stack)
+    check_current_install(stack)
     if stack.sql(quick.ACCOUNT) != before:
         pytest.fail("administrator changed after recreation")
-    # Reuse the frozen empty-ODS downgrade and non-mutation assertions verbatim.
-    launch.test_outdated_refused((stack, password, None, None, tmp_path))
+    check_pending_install_refused(stack)

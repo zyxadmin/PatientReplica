@@ -261,6 +261,18 @@ async def _page[T: tuple[object, ...]](
     return total, list(result.mappings())
 
 
+async def institution_options(
+    db: AsyncSession, q: s.InstitutionOptionQuery
+) -> tuple[int, list[RowMapping]]:
+    org = MedicalInstitution
+    stmt = select(org.id, org.institution_name)
+    if q.purpose == "upload":
+        stmt = stmt.where(org.status == 1)
+    if q.institution_name:
+        stmt = stmt.where(org.institution_name.contains(q.institution_name, autoescape=True))
+    return await _page(db, stmt.order_by(org.id.desc()), q)
+
+
 async def batches(db: AsyncSession, q: s.BatchQuery) -> tuple[int, list[RowMapping]]:
     filters: list[ColumnElement[bool]] = []
     if q.batch_no is not None:

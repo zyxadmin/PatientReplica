@@ -5,6 +5,16 @@ export interface NavigationGroup {
 
 export const institutionsPath = '/medical-institutions'
 export const odsPath = '/ods'
+export const systemGroup = {
+  title: '系统管理',
+  items: [
+    { title: '操作日志', path: '/operation-logs' },
+    { title: '管理员管理', path: '/admin-users' },
+    { title: '部门管理', path: '/departments' },
+    { title: '角色管理', path: '/roles' },
+  ],
+}
+
 export const sections: NavigationGroup[] = [
   {
     title: '数据中心',

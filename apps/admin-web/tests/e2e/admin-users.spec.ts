@@ -6,6 +6,9 @@ const root = '/api/v1/admin-users'
 const row = {
   id: '9007199254740999',
   username: 'staff_one',
+  is_admin: false,
+  departments: [],
+  version: 3,
   real_name: '林秋',
   phone: '13900000001',
   email: 'lin+qa@example.org',
@@ -15,6 +18,7 @@ const row = {
   created_at: '2026-12-16T16:00:00Z',
 }
 const detail = {
+  memberships: [],
   ...row,
   updated_at: '2026-12-17T01:12:00Z',
   password_updated_at: '2026-12-17T02:14:00Z',
@@ -45,6 +49,7 @@ async function mock(page: Page) {
     (url) => url.origin === 'http://127.0.0.1:5178' && url.pathname.startsWith(root),
     async (route) => {
       const req = route.request()
+      if (new URL(req.url()).pathname === root + '/me/permissions') return route.fallback()
       if (req.method() === 'POST' && new URL(req.url()).pathname === root) return route.fallback()
       expect(req.method()).toBe('GET')
       expect(req.headers()['x-csrf-token']).toBeUndefined()
@@ -128,6 +133,7 @@ test('登录导航，组合查询、翻页、详情与重置', async ({ page, ap
   api.signedIn = true
   const { lists, searches, details } = await mock(page)
   await page.goto('/health')
+  await page.getByRole('button', { name: '系统管理' }).click()
   await page.getByRole('link', { name: '管理员管理' }).click()
   await expect(page).toHaveURL(/\/admin-users$/)
   const table = page.getByRole('table').last()
@@ -175,7 +181,7 @@ test('登录导航，组合查询、翻页、详情与重置', async ({ page, ap
   await expect.poll(() => Object.fromEntries(lists.at(-1)!)).toEqual({ ...filters, page: '2' })
   await expect(table).toContainText('测试2-1')
   await firstDetail(page).click()
-  const dialog = page.getByRole('dialog', { name: '管理员详情' })
+  const dialog = page.getByRole('dialog', { name: '账号详情' })
   for (const text of [
     row.real_name,
     row.username,
@@ -286,7 +292,7 @@ test('详情在桌面和窄屏居中，关闭后返回列表', async ({ page, ap
   await mock(page)
   await page.goto('/admin-users')
   await firstDetail(page).click()
-  const dialog = page.getByRole('dialog', { name: '管理员详情' })
+  const dialog = page.getByRole('dialog', { name: '账号详情' })
   await expect(dialog).toContainText(row.email)
   const close = dialog.getByRole('button', { name: '关闭', exact: true })
   for (const width of [1280, 360]) {

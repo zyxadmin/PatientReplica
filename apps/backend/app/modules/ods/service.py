@@ -16,8 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.exceptions import ApplicationError
-from app.modules.admin_users.repository import lock_creator
-from app.modules.auth.service import unauthorized
+from app.modules.admin_users.repository import lock_accounts
 from app.modules.auth.tokens import Principal
 from app.modules.medical_institutions import repository as institutions
 from app.modules.ods import (
@@ -31,6 +30,7 @@ from app.modules.ods import (
 from app.modules.ods import repository as repo
 from app.modules.ods import schema as s
 from app.modules.ods.model import ImportTask, RawFile, Sheet
+from app.modules.ods.permissions import REPROCESS, UPLOAD, VIEW_RECORDS, VOID
 from app.modules.operation_logs.events import (
     ODS_CREATE_BATCH,
     ODS_RESCAN_FILE,
@@ -39,6 +39,7 @@ from app.modules.operation_logs.events import (
     ODS_VOID_FILE,
 )
 from app.modules.operation_logs.recorder import Recorder
+from app.modules.rbac.service import MyPermissions, lock_authorized
 
 
 def _unavailable() -> ApplicationError:
@@ -100,6 +101,43 @@ def _page[T: BaseModel](
         page=query.page,
         page_size=query.page_size,
     )
+
+
+async def institution_options(
+    sessions: async_sessionmaker[AsyncSession], q: s.InstitutionOptionQuery
+) -> s.OdsPage[s.OdsInstitutionOption]:
+    try:
+        async with sessions() as db:
+            await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+            return _page(s.OdsInstitutionOption, await repo.institution_options(db, q), q)
+    except (SQLAlchemyError, TimeoutError, OSError):
+        raise _unavailable() from None
+
+
+def overview(item: BaseModel) -> None:
+    """Remove free text from response models only. Never modify persistent objects."""
+    if isinstance(item, s.OdsPage):
+        for row in item.items:
+            overview(row)
+    elif isinstance(item, s.BatchRow):
+        item.batch_name = None
+        if isinstance(item, s.BatchDetail):
+            item.remark = None
+    elif isinstance(item, s.FileRow):
+        item.file_name = f"文件 {item.id}.{item.file_type.lower()}"
+        if isinstance(item, s.FileDetail):
+            item.void_reason = None
+            item.patient_trace = None
+    elif isinstance(item, s.SheetRow):
+        item.sheet_name = f"工作表 {item.sheet_no}"
+        item.data_domain = None
+    elif isinstance(item, s.ImportTask):
+        item.current_sheet_name = None
+    elif isinstance(item, s.ImportIssue):
+        item.sheet_name = None
+        item.error_message = import_service.FAILURES.get(
+            item.error_code, "请根据错误码核查导入情况"
+        )
 
 
 class NoAcceptance(Exception):
@@ -332,15 +370,14 @@ class Directory:
     @asynccontextmanager
     async def _void(
         self, target: int, body: s.OdsVoid, log: Recorder, *, whole_batch: bool
-    ) -> AsyncIterator[AsyncSession]:
+    ) -> AsyncIterator[tuple[AsyncSession, MyPermissions]]:
         if not await run_in_threadpool(storage.ready_for_void, self.root):
             raise ApplicationError(503, "ODS_NOT_READY", "原件存储目录不可用，暂时无法作废")
         actor = self.user.user_id
         try:
-            async with self.sessions.begin() as db:
-                name = await lock_creator(db, actor, self.user.version)
-                if name is None:
-                    raise unauthorized()
+            async with log.transaction(self.sessions) as db:
+                name, access = await lock_authorized(db, self.user, VOID)
+                log.actor = (actor, name)
                 bid = _require(await repo.void_batch_id(db, target, whole_batch=whole_batch))
                 batch, files = await import_repository.locked_batch(db, bid)
                 targets = files if whole_batch else [f for f in files if f.id == target]
@@ -361,21 +398,26 @@ class Directory:
                     batch.status = 6
                 await db.flush()
                 # Validate the response before committing, while the same rows are locked.
-                yield db
+                yield db, access
         except (SQLAlchemyError, TimeoutError):
             raise _unavailable() from None
         log.success(ODS_VOID_BATCH if whole_batch else ODS_VOID_FILE, actor, name)
 
     async def void_batch(self, bid: int, body: s.OdsVoid, log: Recorder) -> s.BatchDetail:
-        async with self._void(bid, body, log, whole_batch=True) as db:
-            return _view(s.BatchDetail, _require(await repo.batch(db, bid)))
+        async with self._void(bid, body, log, whole_batch=True) as (db, access):
+            detail = _view(s.BatchDetail, _require(await repo.batch(db, bid)))
+            if VIEW_RECORDS not in access.permissions:
+                overview(detail)
+            return detail
 
     async def void_file(self, fid: int, body: s.OdsVoid, log: Recorder) -> s.FileDetail:
-        async with self._void(fid, body, log, whole_batch=False) as db:
+        async with self._void(fid, body, log, whole_batch=False) as (db, access):
             detail = _view(s.FileDetail, _require(await repo.file(db, fid)))
             parent = await import_repository.latest(db, fid, lock=True)
             detail.latest_task_id = str(parent.id) if parent else None
             detail.action_block_reason = "VOIDED"
+            if VIEW_RECORDS not in access.permissions:
+                overview(detail)
             return detail
 
     async def files(self, id_: str, q: s.PageQuery) -> s.OdsPage[s.FileRow]:
@@ -610,10 +652,9 @@ class Directory:
             raise conflict
         accepted: s.ImportTask | None = None
         try:
-            async with self.sessions.begin() as db:
-                name = await lock_creator(db, actor, self.user.version)
-                if name is None:
-                    raise unauthorized()
+            async with log.transaction(self.sessions) as db:
+                name, access = await lock_authorized(db, self.user, REPROCESS)
+                log.actor = (actor, name)
                 batch, files = await import_repository.locked_batch(db, snapshot.batch_id)
                 file = next((f for f in files if f.id == fid), None)
                 parent = await import_repository.latest(db, fid, lock=True)
@@ -633,20 +674,24 @@ class Directory:
                 )
                 import_service.summarize(batch, files)
                 accepted = _view(s.ImportTask, _require(await repo.task(db, tid)))
+                if VIEW_RECORDS not in access.permissions:
+                    overview(accepted)
         except (SQLAlchemyError, TimeoutError, OSError):
             if accepted is None:
                 raise _unavailable() from None
             async with self.read() as check:
                 saved = await check.get(ImportTask, int(accepted.id), with_for_update=True)
+                if saved is None:
+                    log.outcome = "pending"
+                    raise _unavailable() from None
                 if (
-                    not saved
-                    or saved.triggered_by != actor
+                    saved.triggered_by != actor
                     or saved.file_id != fid
                     or saved.parent_task_id != previous.id
                     or saved.task_type != accepted.task_type
                 ):
                     raise _unavailable() from None
-        assert name is not None
+                log.outcome = "committed"
         log.success(ODS_RETRY_FAILED_ROWS if retry else ODS_RESCAN_FILE, actor, name)
         await dispatch_service.deliver(self.sessions, tid, initial=True)
         return accepted
@@ -654,6 +699,7 @@ class Directory:
     async def admit(
         self, submission: storage.Submission, key: str, log: Recorder
     ) -> s.UploadReceipt:
+        log.attempts = (ODS_CREATE_BATCH,)
         actor = self.user.user_id
         key_hash = hashlib.sha256(key.encode()).hexdigest()
         fingerprint = submission.fingerprint()
@@ -661,12 +707,11 @@ class Directory:
         deliveries: list[int] = []
         committing = False
         try:
-            async with self.sessions.begin() as db:
-                # Order is always administrator then institution. Read the replay and
+            async with log.transaction(self.sessions) as db:
+                # Order is always actor and grants, then institution. Read the replay and
                 # active hashes only after the corresponding writer is serialized.
-                name = await lock_creator(db, actor, self.user.version)
-                if name is None:
-                    raise unauthorized()
+                name, _ = await lock_authorized(db, self.user, UPLOAD)
+                log.actor = (actor, name)
                 org = await institutions.get(db, int(submission.fields.institution_id), lock=True)
                 prior = await repo.previous(db, actor, key_hash)
                 if prior is not None:
@@ -689,18 +734,20 @@ class Directory:
             # COMMIT may have succeeded even if its acknowledgement was lost.
             # Reacquire the writer lock before deciding whether unlinking is safe.
             async with self.read() as check:
-                if await lock_creator(check, actor, self.user.version) is None:
+                # This is reconciliation of an already authorized attempt, not a new admission.
+                if actor not in await lock_accounts(check, {actor}):
                     raise _unavailable() from None
                 saved = await repo.previous(check, actor, key_hash)
                 if saved is None or saved.id != int(receipt.batch_id):
                     committing = False
+                    log.outcome = "pending"
                     raise _unavailable() from None
                 receipt = _replay(fingerprint, saved.request_hash, saved.receipt)
                 await self._verify_replay(check, submission, receipt)
+                log.outcome = "committed"
         finally:
             if links and not committing:
                 await run_in_threadpool(storage.rollback, self.root, links)
-        assert name is not None
         log.success(ODS_CREATE_BATCH, actor, name)
         if self.dispatch_enabled:
             for task_id in deliveries:

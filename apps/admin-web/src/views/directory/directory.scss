@@ -1,0 +1,193 @@
+// 只作用于目录页及挂载到 body 的目录弹层。
+.directory-ui {
+  --directory-focus: color-mix(in srgb, var(--color-primary) 48%, var(--bg-surface));
+  :focus-visible {
+    outline: 2px solid var(--directory-focus);
+    outline-offset: 2px;
+  }
+  h2,
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    > .el-icon {
+      flex: none;
+      width: 30px;
+      height: 30px;
+      font-size: 18px;
+      border-radius: var(--radius-control);
+      color: var(--color-action);
+      background: var(--color-primary-soft);
+    }
+  }
+  h3 {
+    font-size: 15px;
+  }
+  .el-button {
+    margin: 0;
+    min-height: 36px;
+    font-weight: 500;
+    border-radius: var(--radius-control);
+    &:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    &.is-link {
+      min-height: 30px;
+      color: var(--color-action);
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+    }
+    &.el-button--primary:not(.is-link):not(:disabled),
+    &.is-loading {
+      box-shadow: 0 3px 8px color-mix(in srgb, var(--color-action) 20%, transparent);
+    }
+    &.danger {
+      color: var(--status-danger-text);
+      background: var(--status-danger-bg);
+      border-color: var(--status-danger-border);
+      &:hover:not(:disabled) {
+        background: var(--status-danger-border);
+      }
+      &:disabled {
+        opacity: 0.55;
+      }
+    }
+    &.destructive:not(:disabled) {
+      color: var(--el-color-white);
+      background: var(--status-danger-text);
+      border-color: transparent;
+      &:hover {
+        filter: brightness(0.92);
+      }
+    }
+  }
+  .el-select__wrapper,
+  .el-input__wrapper {
+    min-height: 36px;
+  }
+  .el-input__wrapper.is-focus,
+  .el-textarea__inner:focus {
+    box-shadow:
+      inset 0 0 0 1px var(--color-action),
+      0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  }
+  .state {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 2px 9px;
+    border-radius: var(--radius-badge);
+    border: 1px solid var(--status-neutral-border);
+    background: var(--status-neutral-bg);
+    color: var(--status-neutral-text);
+    font-size: 12px;
+    &::before {
+      content: '';
+      border-radius: 50%;
+      width: 6px;
+      height: 6px;
+      background: var(--status-neutral-dot);
+    }
+    &.active {
+      color: var(--status-success-text);
+      background: var(--status-success-bg);
+      border-color: var(--status-success-border);
+      &::before {
+        background: var(--status-success-dot);
+      }
+    }
+  }
+  [role='alert'],
+  .warning {
+    color: var(--status-danger-text);
+    font-size: 13px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface);
+    padding: 5px 12px;
+    font-size: 13px;
+    border-radius: var(--radius-badge);
+    &.checked {
+      color: var(--color-action);
+      background: var(--color-primary-soft);
+      border-color: var(--color-primary);
+    }
+  }
+}
+:root.dark .directory-ui .el-button.destructive:not(:disabled) {
+  background: var(--status-danger-border);
+}
+
+.el-overlay.directory-overlay {
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  &.side .el-overlay-dialog {
+    justify-content: flex-end;
+  }
+  @media (min-width: 1540px) {
+    &.side {
+      background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    }
+  }
+}
+.directory-overlay .el-dialog.directory-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  padding: 0;
+  margin: 0 0 0 auto;
+  max-width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  border-radius: 0;
+  box-shadow: var(--shadow-overlay);
+  &.centered {
+    margin: auto;
+    height: auto;
+    max-width: calc(100% - 24px);
+    max-height: 90dvh;
+    border-radius: var(--radius-panel);
+  }
+  .el-dialog__header,
+  .el-dialog__footer {
+    padding: 14px var(--card-padding);
+    flex: none;
+  }
+  .el-dialog__header {
+    border-bottom: 1px solid var(--border-default);
+  }
+  .el-dialog__footer {
+    border-top: 1px solid var(--border-default);
+    text-align: left;
+  }
+  .el-dialog__body {
+    flex: 1 1 auto;
+    padding: var(--card-padding);
+    background: var(--bg-canvas);
+    color: var(--text-body);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  @media (max-height: 520px) {
+    .el-dialog__header,
+    .el-dialog__footer {
+      padding-block: 6px;
+    }
+    .el-dialog__footer {
+      max-height: 35dvh;
+      overflow: auto;
+    }
+  }
+}

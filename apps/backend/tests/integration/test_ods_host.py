@@ -248,13 +248,13 @@ def test_host_launch(private_dir, mysql, migrate, instance, rabbit):
     tmp_path = private_dir
     check_endpoint()
     migrate("upgrade", "head")
-    assert sql(mysql, "SELECT version_num FROM alembic_version") == "20261221_01"
+    assert sql(mysql, "SELECT version_num FROM alembic_version") == "20261222_02"
     password = generate_initial_password()
     sql(
         mysql,
         """INSERT INTO admin_users
-        (id,username,real_name,phone,password_hash,created_at,updated_at,password_updated_at)
-        VALUES (1,'zyx_admin','Demo','13900000001',:hashed,NOW(),NOW(),NOW())""",
+        (id,username,real_name,phone,is_admin,password_hash,created_at,updated_at,password_updated_at)
+        VALUES (1,'zyx_admin','Demo','13900000001',1,:hashed,NOW(),NOW(),NOW())""",
         hashed=hash_password(password),
     )
     sql(mysql, INSTITUTION)

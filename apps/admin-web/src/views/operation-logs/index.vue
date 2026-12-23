@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue'
+import SystemActionButton from '@/components/common/SystemActionButton.vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { ElButton, ElSelect, ElOption } from 'element-plus'
 import { Refresh, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { formatTime } from '@/utils/localTime'
-import { useLogs } from './useLogs'
+import { defaultPageSize, useLogs } from './useLogs'
 import LogOverview from './LogOverview.vue'
 import LogFilters from './LogFilters.vue'
 import LogResult from './LogResult.vue'
@@ -35,6 +36,24 @@ const {
   definitionError,
   definitionsLoading,
 } = useLogs()
+const tones = [
+  '--color-primary',
+  '--status-success-dot',
+  '--status-warning-dot',
+  '--status-danger-dot',
+  '--status-neutral-dot',
+]
+function rankedColors(keys: string[] = []) {
+  return new Map(
+    keys.map((key, i) => [key, `color-mix(in srgb, var(${tones[i]}) 15%, var(--bg-surface))`]),
+  )
+}
+const moduleColors = computed(() =>
+  rankedColors(summary.value?.top_modules.map((item) => item.module)),
+)
+const operatorColors = computed(() =>
+  rankedColors(summary.value?.recent_operators.map((person) => person.operator_id)),
+)
 const form = useTemplateRef('form')
 const selected = ref('')
 let trigger: globalThis.HTMLElement | undefined
@@ -48,7 +67,7 @@ function close() {
   trigger = undefined
 }
 function reset() {
-  pageSize.value = 20
+  pageSize.value = defaultPageSize
   void query({})
 }
 </script>
@@ -58,22 +77,7 @@ function reset() {
       <h1>操作日志</h1>
       <ElButton :icon="Refresh" title="刷新统计和日志列表" @click="refresh">刷新</ElButton>
     </header>
-    <LogOverview
-      v-if="summary || summaryEmpty"
-      :summary="summary"
-      :requested-at="requestedAt"
-      :loading="summaryLoading"
-      :failed="!!summaryError"
-      @refresh="refreshSummary"
-    />
-    <div v-else-if="!summaryError" class="panel notice" role="status">正在加载全局统计…</div>
-    <div class="panel notice" v-if="summaryError" role="alert">
-      {{ summary || summaryEmpty ? '统计刷新失败，已保留上次结果' : '操作统计加载失败' }}，{{
-        summaryError
-      }}
-      <ElButton @click="loadSummary">重试</ElButton>
-    </div>
-    <section class="panel results" aria-label="操作日志列表">
+    <div class="dashboard">
       <LogFilters
         ref="form"
         :definitions="definitions"
@@ -85,6 +89,27 @@ function reset() {
         @search="query"
         @reset="reset"
       />
+      <div class="statistics">
+        <LogOverview
+          v-if="summary || summaryEmpty"
+          :summary="summary"
+          :module-colors="moduleColors"
+          :operator-colors="operatorColors"
+          :requested-at="requestedAt"
+          :loading="summaryLoading"
+          :failed="!!summaryError"
+          @refresh="refreshSummary"
+        />
+        <div v-else-if="!summaryError" class="panel notice" role="status">正在加载全局统计…</div>
+        <div class="panel notice" v-if="summaryError" role="alert">
+          {{ summary || summaryEmpty ? '统计刷新失败，已保留上次结果' : '操作统计加载失败' }}，{{
+            summaryError
+          }}
+          <ElButton @click="loadSummary">重试</ElButton>
+        </div>
+      </div>
+    </div>
+    <section class="panel results" aria-label="操作日志列表">
       <div class="scroll" tabindex="0" aria-label="操作日志列表，可横向滚动">
         <table :aria-busy="loading">
           <thead>
@@ -104,15 +129,23 @@ function reset() {
                 <time :datetime="row.created_at">{{ formatTime(row.created_at) }}</time>
               </td>
               <td>
-                <strong>{{ row.operator_name }}</strong>
+                <strong
+                  class="label"
+                  :style="{ backgroundColor: operatorColors.get(row.operator_id) }"
+                  >{{ row.operator_name }}</strong
+                >
               </td>
               <td>
                 <code v-if="row.ip_address">{{ row.ip_address }}</code><span v-else>未知</span>
               </td>
-              <td>{{ names.module(row.module) }}</td>
+              <td>
+                <span class="label" :style="{ backgroundColor: moduleColors.get(row.module) }">{{
+                  names.module(row.module)
+                }}</span>
+              </td>
               <td>{{ names.action(row.action) }}</td>
               <td><LogResult :success="row.success" /></td>
-              <td><button @click="show(row.id, $event)">详情</button></td>
+              <td><SystemActionButton action="详情" @click="show(row.id, $event)" /></td>
             </tr>
           </tbody>
         </table>
@@ -164,6 +197,24 @@ function reset() {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--section-gap);
   container-type: inline-size;
+}
+.dashboard,
+.statistics {
+  display: grid;
+  gap: var(--section-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.statistics {
+  align-content: start;
+  order: -1;
+}
+@container (min-width: 850px) {
+  .dashboard {
+    grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr);
+  }
+  .statistics {
+    order: 0;
+  }
 }
 header,
 footer,
@@ -233,7 +284,7 @@ td {
     width: 96px;
   }
   &:last-child {
-    width: 76px;
+    width: 100px;
     padding-right: var(--card-padding);
     text-align: right;
     position: sticky;
@@ -256,21 +307,17 @@ td {
 tr:hover td {
   background: var(--bg-row-hover);
 }
+.label {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
 strong {
   font-weight: 600;
   color: var(--text-primary);
-}
-td button {
-  background: transparent;
-  border: none;
-  padding: 6px 0;
-  font: 500 14px var(--font-ui);
-  color: var(--color-action);
-  cursor: pointer;
-  &:hover {
-    text-decoration: underline;
-    color: var(--color-action-hover);
-  }
 }
 .feedback {
   min-height: 180px;

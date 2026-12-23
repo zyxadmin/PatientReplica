@@ -1,12 +1,21 @@
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.api.dependencies import authentication, principal, recorder, require_json, write_principal
+from app.api.dependencies import (
+    authentication,
+    my_permissions,
+    recorder,
+    require_json,
+    require_permission,
+    write_principal,
+)
 from app.common.responses import ErrorResponse, Success
 from app.core.exceptions import ApplicationError
 from app.modules.auth.tokens import Principal
 from app.modules.medical_institutions import service
+from app.modules.medical_institutions.permissions import CHANGE_STATUS, CREATE, UPDATE, VIEW
 from app.modules.medical_institutions.schema import (
     InstitutionCode,
     InstitutionCreate,
@@ -18,12 +27,14 @@ from app.modules.medical_institutions.schema import (
     InstitutionSummary,
     InstitutionUpdate,
 )
+from app.modules.rbac.service import MyPermissions
 
 router = APIRouter(
     prefix="/medical-institutions",
     tags=["medical_institutions"],
     responses={
         401: {"model": ErrorResponse, "description": "请重新登录"},
+        403: {"model": ErrorResponse, "description": "无权访问（AUTH_FORBIDDEN）"},
         503: {"model": ErrorResponse, "description": "认证或医疗机构服务不可用"},
     },
 )
@@ -39,7 +50,13 @@ _CSRF = {
     ]
 }
 _WRITE: dict[int | str, dict[str, object]] = {
-    403: {"model": ErrorResponse, "description": "来源或 CSRF 校验失败"}
+    403: {
+        "model": ErrorResponse,
+        "description": (
+            "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，"
+            "或 CSRF 校验失败 AUTH_CSRF_INVALID"
+        ),
+    }
 }
 _MISSING: dict[int | str, dict[str, object]] = {
     404: {"model": ErrorResponse, "description": "医疗机构不存在"}
@@ -47,21 +64,31 @@ _MISSING: dict[int | str, dict[str, object]] = {
 
 
 async def _read(
-    request: Request, user: Annotated[Principal, Depends(principal)]
+    request: Request, user: Annotated[Principal, Depends(require_permission(VIEW))]
 ) -> service.InstitutionDirectory:
-    return await service.open_directory(authentication(request), user)
+    return service.directory(authentication(request), user)
 
 
-async def _write(
-    request: Request, user: Annotated[Principal, Depends(write_principal)]
+async def _preview(
+    request: Request, user: Annotated[Principal, Depends(require_permission(CREATE))]
 ) -> service.InstitutionDirectory:
-    directory = await service.open_directory(authentication(request), user)
-    require_json(request)
-    return directory
+    return service.directory(authentication(request), user)
+
+
+def _write(code: str) -> Callable[..., Awaitable[service.InstitutionDirectory]]:
+    async def check(
+        request: Request,
+        user: Annotated[Principal, Depends(write_principal)],
+        access: Annotated[MyPermissions, Depends(my_permissions)],
+    ) -> service.InstitutionDirectory:
+        access.require(code)
+        require_json(request)
+        return service.directory(authentication(request), user)
+
+    return check
 
 
 Reader = Annotated[service.InstitutionDirectory, Depends(_read)]
-Writer = Annotated[service.InstitutionDirectory, Depends(_write)]
 
 
 def _result[T](
@@ -79,7 +106,9 @@ def _result[T](
     responses={409: {"model": ErrorResponse, "description": "机构编码已用尽"}},
 )
 async def preview(
-    request: Request, response: Response, directory: Reader
+    request: Request,
+    response: Response,
+    directory: Annotated[service.InstitutionDirectory, Depends(_preview)],
 ) -> Success[InstitutionCode]:
     return _result(request, response, await directory.preview())
 
@@ -94,7 +123,10 @@ async def preview(
     responses={**_WRITE, 409: {"model": ErrorResponse, "description": "名称重复或编码已用尽"}},
 )
 async def create(
-    data: InstitutionCreate, request: Request, response: Response, directory: Writer
+    data: InstitutionCreate,
+    request: Request,
+    response: Response,
+    directory: Annotated[service.InstitutionDirectory, Depends(_write(CREATE))],
 ) -> Success[InstitutionDetail]:
     return _result(request, response, await directory.create(data, recorder(request)), "新增成功")
 
@@ -103,7 +135,7 @@ async def create(
     "",
     operation_id="list_medical_institutions",
     summary="分页查询医疗机构",
-    description="所有有效管理员可查，默认包含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。",
+    description="有查看权限即可，默认含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。",
 )
 async def list_institutions(
     request: Request,
@@ -118,7 +150,7 @@ async def list_institutions(
     "/summary",
     operation_id="get_medical_institution_summary",
     summary="查询医疗机构全局统计",
-    description="所有有效管理员可查。统计全部机构，不接受查询参数。无机构时三项均为 0。",
+    description="管理员或有查看权限者可查。统计全部机构，不接受查询参数。无机构时三项均为 0。",
 )
 async def summary(
     request: Request, response: Response, directory: Reader
@@ -132,7 +164,7 @@ async def summary(
     "/{id}",
     operation_id="get_medical_institution",
     summary="查看医疗机构详情",
-    description="有效管理员可查看完整电话，包括已停用机构。",
+    description="有查看权限即可查看完整电话和备注，包括已停用机构。",
     responses=_MISSING,
 )
 async def detail(
@@ -158,7 +190,7 @@ async def update(
     data: InstitutionUpdate,
     request: Request,
     response: Response,
-    directory: Writer,
+    directory: Annotated[service.InstitutionDirectory, Depends(_write(UPDATE))],
 ) -> Success[InstitutionDetail]:
     return _result(
         request, response, await directory.change(int(id), data, recorder(request)), "修改成功"
@@ -178,7 +210,7 @@ async def set_status(
     data: InstitutionStatus,
     request: Request,
     response: Response,
-    directory: Writer,
+    directory: Annotated[service.InstitutionDirectory, Depends(_write(CHANGE_STATUS))],
 ) -> Success[InstitutionDetail]:
     return _result(
         request, response, await directory.change(int(id), data, recorder(request)), "状态设置成功"

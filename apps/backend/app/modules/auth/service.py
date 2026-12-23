@@ -97,6 +97,12 @@ async def _issue_image(
     )
 
 
+def forbidden() -> ApplicationError:
+    return ApplicationError(
+        403, "AUTH_FORBIDDEN", "无权访问", headers={"Cache-Control": "no-store"}
+    )
+
+
 def unauthorized() -> ApplicationError:
     return ApplicationError(401, "AUTH_UNAUTHORIZED", "请重新登录")
 
@@ -127,9 +133,20 @@ class Authentication:
             raise unavailable()
         try:
             async with self.sessions() as session:
-                account = await repository.get_by_id(session, principal.user_id)
+                return await self.checked_account(session, principal)
         except (SQLAlchemyError, TimeoutError, OSError):
             raise unavailable() from None
+
+    async def require_admin(self, principal: Principal, log: Recorder | None = None) -> AdminUser:
+        account = await self.require_account(principal)
+        if log is not None:
+            log.actor = (account.id, account.real_name)
+        if not account.is_admin:
+            raise forbidden()
+        return account
+
+    async def checked_account(self, session: AsyncSession, principal: Principal) -> AdminUser:
+        account = await repository.get_by_id(session, principal.user_id)
         if account is None or account.status != 1 or account.password_version != principal.version:
             raise unauthorized()
         return account
@@ -137,7 +154,7 @@ class Authentication:
     async def registration_captcha(
         self, principal: Principal, render_slots: asyncio.Semaphore
     ) -> CaptchaImage:
-        await self.require_account(principal)
+        await self.require_admin(principal)
         try:
             check_limit(
                 await self.guard.hit(

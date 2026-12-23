@@ -58,24 +58,29 @@ async def test_exact_successes(env, messages, capsys, log_output):
     try:
         result = await c.post(CREATE, json=await registration(c))
         new = created(result)
-        assert (await c.post(CREATE, json=await registration(c))).status_code == 409
+        duplicate = await c.post(CREATE, json=await registration(c))
+        assert duplicate.status_code == 409
         changed = await c.patch(CHANGE, json=CHANGE_BODY)
         check(changed, 204)
         check(await c.delete(CURRENT, headers={"Cookie": SESSION + "=" + token}), 204)
         assert [x["action"] for x in messages] == [
             "auth.login",
             "admin_users.create",
+            "admin_users.create",
             "admin_users.change_own_password",
         ]
-        for item, response in zip(messages, [signed, result, changed], strict=True):
+        for item, response in zip(messages, [signed, result, duplicate, changed], strict=True):
             assert item["request_id"] == response.headers["X-Request-ID"]
             assert item["operator_id"] == int(USER_ID)
             assert item["operator_name"] == "测试人员"
-            assert item["ip_address"] == "198.51.100.17" and item["success"] is True
-        assert len({x["event_id"] for x in messages}) == 3
+            assert item["ip_address"] == "198.51.100.17" and item["success"] is (
+                response is not duplicate
+            )
+        assert len({x["event_id"] for x in messages}) == 4
         assert [x["details"] for x in messages] == [
             None,
             {"id": new["id"], "username": "user_1", "real_name": "示例"},
+            {"error_code": "USERNAME_CONFLICT", "error_message": "账号资料已被使用"},
             None,
         ]
         output = capsys.readouterr()
@@ -126,7 +131,7 @@ async def test_explicit_logout_only(env, messages, monkeypatch):
     assert [x["action"] for x in messages[2:]] == ["auth.login"] * 3
 
 
-async def test_rollback_does_not_emit(env, messages):
+async def test_rollback_emits_failed_creation_and_password_change(env, messages):
     c = env.c
     await authenticate(c)
 
@@ -136,11 +141,22 @@ async def test_rollback_does_not_emit(env, messages):
 
     event.listen(Session, "before_commit", reject)
     try:
-        assert (await c.post(CREATE, json=await registration(c))).status_code == 503
-        assert (await c.patch(CHANGE, json=CHANGE_BODY)).status_code == 503
+        create = await c.post(CREATE, json=await registration(c))
+        change = await c.patch(CHANGE, json=CHANGE_BODY)
+        assert create.status_code == change.status_code == 503
     finally:
         event.remove(Session, "before_commit", reject)
-    assert [x["action"] for x in messages] == ["auth.login"]
+    assert [(x["action"], x["success"]) for x in messages] == [
+        ("auth.login", True),
+        ("admin_users.create", False),
+        ("admin_users.change_own_password", False),
+    ]
+    for item, response in zip(messages[1:], (create, change), strict=True):
+        assert item["request_id"] == response.headers["x-request-id"]
+        assert item["details"] == {
+            "error_code": "AUTH_DEPENDENCY_UNAVAILABLE",
+            "error_message": "认证服务暂不可用",
+        }
     async with env.engine.connect() as db:
         assert (await db.execute(text("SELECT password_version FROM admin_users"))).all() == [(7,)]
 

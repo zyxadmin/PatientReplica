@@ -140,7 +140,7 @@ function ask(row: InstitutionRow) {
 }
 async function changeStatus() {
   const row = selected.value
-  if (!row || pending.value || !confirming.value) return
+  if (!auth.canChangeInstitutionStatus || !row || pending.value || !confirming.value) return
   pending.value = true
   failure.value = ''
   const status = row.status === 1 ? 0 : 1
@@ -169,6 +169,7 @@ function saved(code: string) {
     refreshRow('edit', editor.value.id)
   } else {
     ElMessage.success('新增成功，机构编码为 ' + code)
+    if (!auth.canReadInstitutions) return
     overview.value?.refreshCounts()
     overview.value?.refreshCode()
     navigate(1)
@@ -180,10 +181,26 @@ function saved(code: string) {
     <div class="institutions">
       <header>
         <h1>医疗机构管理</h1>
-        <p>管理机构资料、医院等级和启停状态</p>
+        <p>
+          {{
+            auth.canReadInstitutions
+              ? '查看机构资料、医院等级和启停状态'
+              : '可登记新机构，保存后请记下机构编码。'
+          }}
+        </p>
       </header>
-      <InstitutionOverview ref="overview" />
+      <section v-if="!auth.canReadInstitutions" class="panel section-title">
+        <h2>登记新机构</h2>
+        <ElButton type="primary" :icon="Plus" @click="editor = {}">新增医疗机构</ElButton>
+      </section>
+      <InstitutionOverview
+        v-else
+        ref="overview"
+        :can-create="auth.canCreateInstitutions"
+        :auto-preview="auth.isAdmin"
+      />
       <form
+        v-if="auth.canReadInstitutions"
         class="panel filters"
         aria-label="医疗机构筛选"
         autocomplete="off"
@@ -320,10 +337,22 @@ function saved(code: string) {
         </div>
         <p v-if="invalid" role="alert">{{ invalid }}</p>
       </form>
-      <section ref="list" class="panel results" tabindex="-1" aria-label="医疗机构列表">
+      <section
+        v-if="auth.canReadInstitutions"
+        ref="list"
+        class="panel results"
+        tabindex="-1"
+        aria-label="医疗机构列表"
+      >
         <div class="section-title">
           <h2>医疗机构列表</h2>
-          <ElButton type="primary" :icon="Plus" @click="editor = {}">新增医疗机构</ElButton>
+          <ElButton
+            v-if="auth.canCreateInstitutions"
+            type="primary"
+            :icon="Plus"
+            @click="editor = {}"
+            >新增医疗机构</ElButton
+          >
         </div>
         <div class="scroll" tabindex="0" aria-label="医疗机构列表，可横向滚动">
           <table :aria-busy="loading">
@@ -391,6 +420,7 @@ function saved(code: string) {
                       <ElIcon aria-hidden="true"><Tickets /></ElIcon>详情
                     </button>
                     <button
+                      v-if="auth.canUpdateInstitutions"
                       :data-action="'edit-' + row.id"
                       :disabled="row.status === 0"
                       :title="row.status === 0 ? disabledMessage : undefined"
@@ -401,6 +431,7 @@ function saved(code: string) {
                       >编辑
                     </button>
                     <button
+                      v-if="auth.canChangeInstitutionStatus"
                       :data-action="'status-' + row.id"
                       :class="{ stop: row.status }"
                       @click="ask(row)"
@@ -461,13 +492,14 @@ function saved(code: string) {
     </div>
     <InstitutionDetail v-if="detailId" :id="detailId" @closed="detailId = ''" />
     <InstitutionEditor
-      v-if="editor"
+      v-if="editor && (editor.id ? auth.canUpdateInstitutions : auth.canCreateInstitutions)"
       :id="editor.id"
       @closed="editor = undefined"
       @saved="saved"
       @stale="reloadStatus"
     />
     <AppDialog
+      v-if="auth.canChangeInstitutionStatus"
       v-model="confirming"
       :locked="pending"
       :title="selected?.status ? '停用医疗机构' : '启用医疗机构'"

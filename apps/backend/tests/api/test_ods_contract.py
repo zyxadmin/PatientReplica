@@ -27,6 +27,7 @@ RECORDS = "list_ods_raw_records"
 LIST = "list_ods_import_batches"
 ERRORS = "list_ods_import_errors"
 OPS = {
+    "list_ods_institution_options": ("get", "/institution-options", 200),
     "get_ods_summary": ("get", "/summary", 200),
     LIST: ("get", "/import-batches", 200),
     UPLOAD: ("post", "/import-batches", 202),
@@ -128,7 +129,7 @@ def test_all_operations_and_security(doc):
         assert op["security"] == [{"AdminSession": []}]
         assert {s for s in op["responses"] if s.startswith("2")} == {str(success)}
         assert data(doc, name)["type"] == "object"
-        errors = {401, 422, 500, 503}
+        errors = {401, 403, 422, 500, 503}
         ids = params(doc, name, "path")
         assert set(ids) == set(re.findall(r"{(\w+)}", path))
         for param in ids.values():
@@ -481,7 +482,7 @@ def ods_app(monkeypatch, tmp_path):
     settings = Settings(app_env="test").model_copy(update={"trusted_origins": ("https://test",)})
     user = Principal(1, 1, "test-session", 4102444800)
     keys = Mock(verify=Mock(return_value=user), csrf=Mock(return_value="test-csrf"))
-    account = SimpleNamespace(id=1, status=1, password_version=1)
+    account = SimpleNamespace(id=1, real_name="Demo", status=1, password_version=1, is_admin=True)
     lookup = AsyncMock(return_value=account)
     monkeypatch.setattr(repository, "get_by_id", lookup)
     session = AsyncMock()
@@ -491,6 +492,7 @@ def ods_app(monkeypatch, tmp_path):
     app.state.sessions = sessions
     app.state.auth = Authentication(settings, keys, sessions, Mock(), "", Mock())
     app.state.operation_publisher = Mock()
+    app.state.expected_failures = []
     publish = Mock(side_effect=AssertionError("An unavailable operation cannot send messages"))
     monkeypatch.setattr(Producer, "publish", publish)
     monkeypatch.chdir(tmp_path)
@@ -502,7 +504,15 @@ def ods_app(monkeypatch, tmp_path):
     yield app, account, lookup
     assert not list(tmp_path.iterdir())
     assert "private-marker" not in stream.getvalue()
-    app.state.operation_publisher.submit.assert_not_called()
+    calls = app.state.operation_publisher.submit.call_args_list
+    expected = app.state.expected_failures
+    assert len(calls) == len(expected)
+    for call, (rid, action, code, message) in zip(calls, expected, strict=True):
+        (item,) = call.args
+        assert item.request_id == rid and item.action == action and not item.success
+        assert item.operator_id == 1 and item.operator_name == "Demo"
+        assert item.details.model_dump() == {"error_code": code, "error_message": message}
+        assert "private-marker" not in item.model_dump_json()
     publish.assert_not_called()
     sessions.begin.assert_not_called()
     assert not session.method_calls
@@ -546,10 +556,10 @@ async def test_declared_only_operations(ods_app, name):
         client.cookies.set(SESSION_COOKIE, "sample")
         if method == "post":
             client.headers["Origin"] = "https://test"
-            assert_failure(await send(), 403, "AUTH_FORBIDDEN")
+            assert_failure(await send(), 403, "AUTH_CSRF_INVALID")
             client.headers["X-CSRF-Token"] = "test-csrf"
             client.headers["Origin"] = "https://untrusted.example"
-            assert_failure(await send(), 403, "AUTH_FORBIDDEN")
+            assert_failure(await send(), 403, "AUTH_ORIGIN_FORBIDDEN")
             client.headers["Origin"] = "https://test"
         account.status = 0
         assert_failure(await send(), 401, "AUTH_UNAUTHORIZED")
@@ -558,7 +568,28 @@ async def test_declared_only_operations(ods_app, name):
         assert_failure(await send(), 401, "AUTH_UNAUTHORIZED")
         account.password_version = 1
         lookup.reset_mock()
-        assert_failure(await send(), 503, "ODS_NOT_READY")
+        if path == "/institution-options":
+            # Missing purpose is invalid even without a storage root.
+            assert_failure(await send(), 422, "COMMON_VALIDATION_ERROR")
+        else:
+            unavailable = await send()
+            assert_failure(unavailable, 503, "ODS_NOT_READY")
+            if method == "post":
+                action = {
+                    UPLOAD: "ods.create_import_batch",
+                    "rescan_ods_file": "ods.rescan_file",
+                    "retry_ods_failed_rows": "ods.retry_failed_rows",
+                    "void_ods_file": "ods.void_file",
+                    "void_ods_import_batch": "ods.void_import_batch",
+                }[name]
+                app.state.expected_failures.append(
+                    (
+                        unavailable.headers["x-request-id"],
+                        action,
+                        "ODS_NOT_READY",
+                        "原始数据管理接口暂未开放",
+                    )
+                )
         lookup.assert_awaited_once_with(app.state.sessions.return_value, 1)
 
 
@@ -589,7 +620,7 @@ async def test_configured_upload_auth_precedes_body(ods_app, tmp_path):
 
         assert_failure(await send(), 401, "AUTH_UNAUTHORIZED")
         client.cookies.set(SESSION_COOKIE, "sample")
-        assert_failure(await send(), 403, "AUTH_FORBIDDEN")
+        assert_failure(await send(), 403, "AUTH_CSRF_INVALID")
         client.headers["X-CSRF-Token"] = "test-csrf"
         account.status = 0
         assert_failure(await send(), 401, "AUTH_UNAUTHORIZED")
@@ -611,9 +642,25 @@ async def test_ods_validation_redacts_input(ods_app):
         for body in ({"void_reason": "  "}, {"void_reason": "a", "who": "private-marker"}):
             response = await client.post(ROOT + "/files/1/void", json=body)
             assert_failure(response, 422, "COMMON_VALIDATION_ERROR")
+            app.state.expected_failures.append(
+                (
+                    response.headers["x-request-id"],
+                    "ods.void_file",
+                    "COMMON_VALIDATION_ERROR",
+                    "参数校验失败",
+                )
+            )
         missing_key = await client.post(
             ROOT + "/import-batches",
             data={"institution_id": "1"},
             files={"files": ("a.xlsx", b"private-marker")},
         )
         assert_failure(missing_key, 422, "COMMON_VALIDATION_ERROR")
+        app.state.expected_failures.append(
+            (
+                missing_key.headers["x-request-id"],
+                "ods.create_import_batch",
+                "COMMON_VALIDATION_ERROR",
+                "参数校验失败",
+            )
+        )

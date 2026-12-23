@@ -46,6 +46,7 @@ async function results(page: Page, s: Scenario) {
     const url = new URL(r.request().url())
     const path = url.pathname
     if (
+      path === prefix + '/institution-options' ||
       !complete ||
       r.request().method() !== 'GET' ||
       path === filePath ||
@@ -205,7 +206,7 @@ test('补录受理后关闭弹窗，终态刷新文件、工作表、历史、�
   expect(s.writes).toHaveLength(1)
 })
 
-test('任务在原始记录页结束，重新加载工作表和原始行，重新定位可见补录值', async ({ page }) => {
+test('任务在原始记录页结束，手动重新加载工作表和原始行，重新定位可见补录值', async ({ page }) => {
   await page.clock.install()
   const s = await scenario(page)
   activate(s)
@@ -215,6 +216,10 @@ test('任务在原始记录页结束，重新加载工作表和原始行，重�
   await expect.poll(() => readCount(s, taskPath())).toBeGreaterThan(0)
   data.finish()
   await page.clock.fastForward(90000)
+  const reload = button(page, '重新读取原始记录')
+  await expect(reload).toBeVisible()
+  expect(data.reads.filter((u) => u.pathname.includes('/sheets/'))).toEqual([])
+  await reload.click()
   for (const path of ['/sheets/41', '/sheets/41/records'])
     await expect.poll(() => data.reads.some((u) => u.pathname === prefix + path)).toBe(true)
   await expect(page.getByText(/第 28 行未返回原始记录/)).toHaveCount(0)

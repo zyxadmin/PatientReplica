@@ -8,8 +8,10 @@ import StatusTag from './StatusTag.vue'
 import FilterSelect from './FilterSelect.vue'
 import InstitutionPicker from './InstitutionPicker.vue'
 import PagedList from './PagedList.vue'
+import { useAuthStore } from '@/stores/useAuthStore'
 defineProps<{ refreshKey: number }>()
 defineEmits<{ detail: [id: string] }>()
+const auth = useAuthStore()
 const draft = ref<BatchQuery>({}),
   applied = ref<BatchQuery>({}),
   more = ref(false),
@@ -35,7 +37,7 @@ function search(reset = false) {
   applied.value = {
     ...q,
     batch_no: q.batch_no?.trim(),
-    batch_name: q.batch_name?.trim(),
+    batch_name: auth.canReadRecords ? q.batch_name?.trim() : undefined,
     created_at_start: q.created_at_start ? q.created_at_start + 'T00:00:00+08:00' : undefined,
     created_at_end: end?.toISOString(),
   }
@@ -48,7 +50,7 @@ function load(q: BatchQuery, s: globalThis.AbortSignal) {
 <template>
   <form class="filters" aria-label="批次筛选" autocomplete="off" @submit.prevent="search()">
     <label>批次号<input v-model="draft.batch_no" maxlength="40" placeholder="输入批次号" /></label>
-    <label
+    <label v-if="auth.canReadRecords"
       >批次名称<input v-model="draft.batch_name" maxlength="128" placeholder="输入名称"
     /></label>
     <div class="field">医疗机构<InstitutionPicker v-model="draft.institution_id" /></div>
@@ -92,7 +94,7 @@ function load(q: BatchQuery, s: globalThis.AbortSignal) {
     <table>
       <thead>
         <tr>
-          <th>批次名称 / 编号</th>
+          <th>{{ auth.canReadRecords ? '批次名称 / 编号' : '批次号' }}</th>
           <th>医疗机构</th>
           <th class="num">有效文件</th>
           <th class="num">成功行</th>
@@ -106,7 +108,10 @@ function load(q: BatchQuery, s: globalThis.AbortSignal) {
         <tr v-for="b in items" :key="b.id">
           <td class="wrap">
             <button class="name" @click="$emit('detail', b.id)">
-              {{ b.batch_name || '未命名批次' }}</button><small>{{ b.batch_no }}</small>
+              {{ auth.canReadRecords ? b.batch_name || '未命名批次' : b.batch_no }}</button><small
+              v-if="auth.canReadRecords"
+              >{{ b.batch_no }}</small
+            >
           </td>
           <td class="wrap">{{ b.institution_name }}</td>
           <td class="num">{{ num(b.file_count) }}</td>

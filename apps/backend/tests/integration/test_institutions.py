@@ -84,8 +84,8 @@ async def api(migrated):
             await db.execute(text("DELETE FROM operation_logs"))
             await db.execute(
                 text("""INSERT INTO admin_users
-                (id,username,real_name,phone,password_hash,created_at,updated_at,password_updated_at)
-                VALUES (:id,:name,'测试管理员',:phone,'fixture',
+                (id,username,real_name,phone,is_admin,password_hash,created_at,updated_at,password_updated_at)
+                VALUES (:id,:name,'测试管理员',:phone,1,'fixture',
                         UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())"""),
                 [{"id": i, "name": f"tester{i}", "phone": f"1390000000{i}"} for i in (1, 2)],
             )
@@ -437,6 +437,13 @@ async def test_access_and_no_side_effects(api):
     assert [m.action for m in api.messages] == ["medical_institutions.create"]
 
 
+def failed(message, response, action, reason):
+    assert message.success is False
+    assert message.action == "medical_institutions." + action
+    assert message.request_id == response.headers["x-request-id"]
+    assert message.details.model_dump() == {"error_code": reason[0], "error_message": reason[1]}
+
+
 async def test_two_creators(api):
     async def pair(name):
         return await asyncio.gather(
@@ -454,8 +461,11 @@ async def test_two_creators(api):
     )
     assert sorted(r.status_code for r in results) == [201, 409]
     assert data(await api.c.get(ROOT, headers=api.b))["total"] == 3
-    assert len(api.messages) == 3
-    assert len({m.details.institution_code for m in api.messages}) == 3
+    successes = [m for m in api.messages if m.success]
+    assert len(successes) == len({m.details.institution_code for m in successes}) == 3
+    [conflict] = [r for r in results if r.status_code == 409]
+    [failure] = [m for m in api.messages if not m.success]
+    failed(failure, conflict, "create", ("INSTITUTION_NAME_CONFLICT", "医疗机构名称已存在"))
 
 
 async def test_conflicting_insert_and_concurrent_disable(api):
@@ -502,8 +512,10 @@ async def test_conflicting_insert_and_concurrent_disable(api):
     data(response, 409)
     current = data(await api.c.get(path, headers=api.a))
     assert current["status"] == 0 and current["remark"] is None
-    assert [m.action for m in api.messages] == ["medical_institutions.create"]
-    assert api.messages[0].details.institution_code == "MI000002"
+    created, failure = api.messages
+    assert created.success and created.action == "medical_institutions.create"
+    assert created.details.institution_code == "MI000002"
+    failed(failure, response, "update", ("INSTITUTION_DISABLED", "医疗机构已停用，请先启用"))
 
 
 async def test_code_exhaustion(api):
@@ -514,21 +526,26 @@ async def test_code_exhaustion(api):
             VALUES ('MI999999','最后一家',1,0)""")
         )
     data(await api.c.get(NEXT, headers=api.a), 409)
-    data(await api.c.post(ROOT, headers=api.a, json=BASE), 409)
+    response = await api.c.post(ROOT, headers=api.a, json=BASE)
+    data(response, 409)
     assert data(await api.c.get(ROOT, headers=api.a))["total"] == 1
-    assert not api.messages
+    [failure] = api.messages
+    failed(failure, response, "create", ("INSTITUTION_CODE_EXHAUSTED", "机构编码已用尽"))
 
 
-async def test_rollback_does_not_publish(api):
+async def test_rollback_publishes_only_failure(api):
     def interrupt(conn):
         raise SQLAlchemyError("simulated commit failure")
 
     event.listen(api.db.sync_engine, "commit", interrupt)
     try:
-        data(await api.c.post(ROOT, headers=api.a, json=FULL), 503)
+        response = await api.c.post(ROOT, headers=api.a, json=FULL)
+        data(response, 503)
     finally:
         event.remove(api.db.sync_engine, "commit", interrupt)
-    assert not api.messages
+    [failure] = api.messages
+    reason = ("INSTITUTION_UNAVAILABLE", "医疗机构服务暂不可用")
+    failed(failure, response, "create", reason)
     assert data(await api.c.get(ROOT, headers=api.a))["total"] == 0
     row = await create(api, FULL)
     path = ROOT + "/" + row["id"]
@@ -536,11 +553,14 @@ async def test_rollback_does_not_publish(api):
     for suffix, body in (("", {"remark": "回滚内容"}), ("/status", {"status": 0})):
         event.listen(api.db.sync_engine, "commit", interrupt)
         try:
-            data(await api.c.patch(path + suffix, headers=api.b, json=body), 503)
+            response = await api.c.patch(path + suffix, headers=api.b, json=body)
+            data(response, 503)
         finally:
             event.remove(api.db.sync_engine, "commit", interrupt)
         assert data(await api.c.get(path, headers=api.a)) == row
-        assert not api.messages
+        [failure] = api.messages
+        failed(failure, response, "disable" if suffix else "update", reason)
+        api.messages.clear()
 
 
 async def test_contact_only_update(api, monkeypatch):
@@ -587,25 +607,29 @@ async def test_institution_history(api, monkeypatch):
     data(await c.get(NEXT, headers=api.a))
     data(await c.get(ROOT, headers=api.a))
     data(await c.get(path, headers=api.b))
-    data(await c.post(ROOT, headers=api.a, json=FULL), 409)
+    duplicate = await c.post(ROOT, headers=api.a, json=FULL)
+    assert data(duplicate, 409) == "INSTITUTION_NAME_CONFLICT"
     data(await c.patch(path, headers=api.a, json=CONTACT))
     edited = await c.patch(path, headers=api.b, json={"institution_name": new})
     data(edited)
     disabled = await c.patch(path + "/status", headers=api.a, json={"status": 0})
     data(disabled)
     data(await c.patch(path + "/status", headers=api.a, json={"status": 0}))
-    data(await c.patch(path, headers=api.b, json=CONTACT), 409)
+    blocked = await c.patch(path, headers=api.b, json=CONTACT)
+    assert data(blocked, 409) == "INSTITUTION_DISABLED"
     enabled = await c.patch(path + "/status", headers=api.b, json={"status": 1})
     data(enabled)
-    assert len(api.messages) == 4
+    assert len(api.messages) == len({m.event_id for m in api.messages}) == 6
     expected = {}
-    for message, (action, who, name, response) in zip(
+    for message, (action, who, name, response, reason) in zip(
         api.messages,
         [
-            ("create", 1, old, created),
-            ("update", 2, new, edited),
-            ("disable", 1, new, disabled),
-            ("enable", 2, new, enabled),
+            ("create", 1, old, created, None),
+            ("create", 1, None, duplicate, ("INSTITUTION_NAME_CONFLICT", "医疗机构名称已存在")),
+            ("update", 2, new, edited, None),
+            ("disable", 1, new, disabled, None),
+            ("update", 2, None, blocked, ("INSTITUTION_DISABLED", "医疗机构已停用，请先启用")),
+            ("enable", 2, new, enabled, None),
         ],
         strict=True,
     ):
@@ -614,27 +638,36 @@ async def test_institution_history(api, monkeypatch):
         received = Event.model_validate_json(wire)
         assert received.request_id == response.headers["x-request-id"]
         assert received.operator_id == who and received.operator_name == "测试管理员"
-        assert received.action == "medical_institutions." + action and received.success
-        snapshot = {"id": row["id"], "institution_code": "MI000001", "institution_name": name}
-        assert received.details.model_dump() == snapshot
-        expected[received.action] = (received.request_id, snapshot)
+        assert received.action == "medical_institutions." + action
+        snapshot = error = None
+        if reason is None:
+            assert received.success
+            snapshot = {"id": row["id"], "institution_code": "MI000001", "institution_name": name}
+            assert received.details.model_dump() == snapshot
+        else:
+            failed(received, response, action, reason)
+            error = {"error_code": reason[0], "error_message": reason[1]}
+        expected[received.action, received.success] = (received.request_id, snapshot, error)
         await store(received)
     await store(api.messages[0])
+    await store(api.messages[1])
     params = {"module": "medical_institutions"}
     page = data(await c.get(logs, headers=api.a, params=params))
-    assert page["total"] == len(page["items"]) == 4
-    assert {item["action"] for item in page["items"]} == set(expected)
+    assert page["total"] == len(page["items"]) == 6
+    assert {(item["action"], item["success"]) for item in page["items"]} == set(expected)
     for item in page["items"]:
         assert "details" not in item and "institution" not in item
         detail = data(await c.get(logs + "/" + item["id"], headers=api.b))
-        rid, snapshot = expected[item["action"]]
+        rid, snapshot, error = expected.pop((item["action"], item["success"]))
+        assert detail["success"] is item["success"] and detail["action"] == item["action"]
         assert detail["request_id"] == rid and detail["institution"] == snapshot
-        assert detail["details"] is None
+        assert detail["details"] == error
+    assert not expected
     summary = data(await c.get(logs + "/summary", headers=api.b, params=params))
-    assert summary["total"] == summary["success_count"] == 4
+    assert (summary["total"], summary["success_count"], summary["failure_count"]) == (6, 4, 2)
     assert summary["top_modules"] == [
-        {"module": "medical_institutions", "module_name": "医疗机构", "count": 4}
+        {"module": "medical_institutions", "module_name": "医疗机构", "count": 6}
     ]
     filtered = await c.get(logs, headers=api.a, params={"action": "medical_institutions.enable"})
     assert data(filtered)["total"] == 1
-    assert len(api.messages) == 4
+    assert len(api.messages) == 6

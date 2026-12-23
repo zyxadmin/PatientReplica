@@ -8,6 +8,8 @@ import { getIssue, listIssues, odsId, type IssueQuery, type Schema } from '@/api
 import { dateTime, useRead } from './read'
 import PagedList from './PagedList.vue'
 import ReadState from './ReadState.vue'
+import { useAuthStore } from '@/stores/useAuthStore'
+const auth = useAuthStore()
 const props = defineProps<{ file?: string; refreshKey?: number }>()
 const levels = ['', '文件', '工作表', '行']
 const draft = ref<IssueQuery>({}),
@@ -71,10 +73,14 @@ function locate(item: Schema['ImportIssue']) {
       tab: props.file ? undefined : 'issues',
       batch: item.batch_id,
       file: item.file_id,
-      sheet: item.sheet_id || undefined,
-      view: item.sheet_id ? 'raw' : 'info',
-      row: item.row_no || undefined,
-      col: item.column_no || undefined,
+      ...(auth.canReadRecords
+        ? {
+            sheet: item.sheet_id || undefined,
+            view: item.sheet_id ? 'raw' : 'info',
+            row: item.row_no || undefined,
+            col: item.column_no || undefined,
+          }
+        : {}),
     },
   })
 }
@@ -153,7 +159,11 @@ function locate(item: Schema['ImportIssue']) {
           <td>{{ i.status ? '已解决' : '未解决' }}</td>
           <td class="end">
             <ElButton type="primary" link @click="detail(i.id)">详情</ElButton
-            ><ElButton v-if="i.sheet_id && i.row_no" type="primary" link @click="locate(i)"
+            ><ElButton
+              v-if="auth.canReadRecords && i.sheet_id && i.row_no"
+              type="primary"
+              link
+              @click="locate(i)"
               >定位原行</ElButton
             >
           </td>
@@ -187,7 +197,7 @@ function locate(item: Schema['ImportIssue']) {
     <template #footer
       ><ElButton @click="open = false">关闭</ElButton
       ><ElButton v-if="data" type="primary" @click="locate(data)">{{
-        data.sheet_id ? '查看工作表' : '查看文件'
+        auth.canReadRecords && data.sheet_id ? '查看工作表' : '查看文件'
       }}</ElButton></template
     >
   </AppDialog>

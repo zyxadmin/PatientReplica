@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect, failure, checkStorage } from './auth-api'
 import type { components } from '../../src/types/generated/openapi'
 
@@ -86,6 +86,7 @@ async function mock(page: Page) {
         return {
           ...first,
           id: String(500 - n),
+          operator_id: q.operator_id ?? summary.recent_operators[n % 5]!.operator_id,
           operator_name: q.operator_id
             ? first.operator_name
             : summary.recent_operators[n % 5]!.operator_name,
@@ -112,7 +113,7 @@ async function mock(page: Page) {
         details: {
           id: '137',
           username: 'new_staff',
-          real_name: '新管理员李林',
+          real_name: '李林',
           initial_password: 'must-not-appear',
         },
       })
@@ -133,7 +134,7 @@ async function choose(page: Page, name: string, text: string) {
   await combo(page, name).press('Enter')
   await page.getByRole('option', { name: text, exact: true }).click()
 }
-const defaults = { page: '1', page_size: '20' }
+const defaults = { page: '1', page_size: '10' }
 test('匿名直接访问不请求日志', async ({ page }) => {
   const calls = await mock(page)
   await page.goto('/operation-logs')
@@ -158,6 +159,7 @@ test('首页全局卡片、历史姓名、业务字段白名单与关闭焦点',
   await expect(recent.locator('time')).toHaveAttribute('datetime', '2026-12-18T06:51:11.000Z')
   await expect(recent).not.toContainText('14:32:05')
   await expect(page.getByText('14:51:11')).toHaveCount(1)
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(10)
   expect(lists).toEqual([defaults])
   expect(totals).toEqual([{ snapshot_id: first.id }])
   const table = page.getByRole('table')
@@ -173,7 +175,10 @@ test('首页全局卡片、历史姓名、业务字段白名单与关闭焦点',
   const trigger = button(page, '详情').first()
   await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: '操作详情' })
-  for (const text of ['方晓宁', '新管理员李林', '137', 'new_staff', 'original_1', first.id])
+  for (const label of ['新账号信息', '新账号 ID', '新账号用户名', '新账号姓名'])
+    await expect(dialog.getByText(label, { exact: true })).toBeVisible()
+  await expect(dialog).not.toContainText(/新管理员|无额外业务详情/)
+  for (const text of ['方晓宁', '李林', '137', 'new_staff', 'original_1', first.id])
     await expect(dialog).toContainText(text)
   await expect(dialog).not.toContainText(/must-not-appear|initial_password|test_log/)
   await page.keyboard.press('Escape')
@@ -227,7 +232,7 @@ test('医疗机构筛选和统计来自后端，详情只读操作时的三个�
       const q = Object.fromEntries(new URL(r.request().url()).searchParams)
       queries.push(q)
       const items = rows.filter((row) => !q.action || q.action === row.action)
-      return ok(r, { items, total: items.length, page: 1, page_size: 20, snapshot_id: '24' })
+      return ok(r, { items, total: items.length, page: 1, page_size: 10, snapshot_id: '24' })
     },
   )
   await page.route(
@@ -265,7 +270,9 @@ test('医疗机构筛选和统计来自后端，详情只读操作时的三个�
       snapshot.institution_code,
       i === 0 ? snapshot.institution_name : '测试机构新名',
     ])
-    await expect(dialog).not.toContainText(/不应显示|13800001234|新管理员信息|无额外业务详情/)
+    await expect(dialog).not.toContainText(
+      /不应显示|13800001234|新管理员信息|新账号信息|无额外业务详情/,
+    )
     if (!i)
       await page.screenshot({
         path: info.outputPath('institution-log.png'),
@@ -292,7 +299,7 @@ test('机构快照格式错误时拒绝展示，重试可读空快照的原开�
   const data = {
     ...first,
     request_id: 'test_1',
-    details: { id: '137', username: 'new_staff', real_name: '新管理员李林' },
+    details: { id: '137', username: 'new_staff', real_name: '李林' },
   }
   let invalid = true
   await page.route('**' + root + '/' + first.id, (r) =>
@@ -310,7 +317,7 @@ test('机构快照格式错误时拒绝展示，重试可读空快照的原开�
   await expect(dialog).not.toContainText('错误快照')
   invalid = false
   await button(page, '重试').click()
-  await expect(dialog).toContainText('新管理员李林')
+  await expect(dialog).toContainText('李林')
   await expect(dialog).not.toContainText(/医疗机构信息|无额外业务详情/)
 })
 
@@ -348,13 +355,13 @@ test('组合查询和快照，刷新沿用已提交条件，重置和联动', as
   await choose(page, '操作结果', '成功')
   await button(page, '下一页').click()
   await expect.poll(() => lists.at(-1)).toEqual({ ...filters, page: '2', snapshot_id: first.id })
-  await choose(page, '每页条数', '10 条 / 页')
+  await choose(page, '每页条数', '20 条 / 页')
   await expect
     .poll(() => lists.at(-1))
-    .toEqual({ ...filters, page_size: '10', snapshot_id: first.id })
+    .toEqual({ ...filters, page_size: '20', snapshot_id: first.id })
   expect(totals).toHaveLength(1)
   await button(page, '刷新').click()
-  await expect.poll(() => lists.at(-1)).toEqual({ ...filters, page_size: '10' })
+  await expect.poll(() => lists.at(-1)).toEqual({ ...filters, page_size: '20' })
   await expect.poll(() => totals.at(-1)).toEqual({})
   await button(page, '重置').click()
   await expect.poll(() => lists.at(-1)).toEqual(defaults)
@@ -396,7 +403,7 @@ test('零记录、无匹配和清除条件', async ({ page, api }) => {
   await expect(page.locator('article time')).toHaveCount(1)
   expect(api.count('GET ' + root + '/summary')).toBe(1)
   await page.route('**' + root + '?**', (r) =>
-    ok(r, { items: [], page: 1, page_size: 20, total: 0, snapshot_id: null }),
+    ok(r, { items: [], page: 1, page_size: 10, total: 0, snapshot_id: null }),
   )
   await choose(page, '操作结果', '失败')
   await button(page, '查询').click()
@@ -417,7 +424,7 @@ test('后到的旧列表响应不会覆盖重置后的新记录', async ({ page,
     async (r) => {
       started = true
       await gate
-      await ok(r, { items: [], page: 1, page_size: 20, total: 0, snapshot_id: null })
+      await ok(r, { items: [], page: 1, page_size: 10, total: 0, snapshot_id: null })
     },
     { times: 1 },
   )
@@ -434,12 +441,14 @@ test('多尺寸导航、表格内滚动、缩放和小屏详情', async ({ page,
   api.signedIn = true
   await mock(page)
   await page.goto('/health')
+  await page.getByRole('button', { name: '系统管理' }).click()
   await page.getByRole('link', { name: '操作日志' }).click()
   await expect(page.getByText('操作结果统计')).toBeVisible()
   await expect(page.getByRole('table')).toContainText('创建管理员')
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     const nav = page.getByRole('navigation', { name: width < 768 ? '移动导航' : '主导航' })
+    if (width === 768) await nav.getByRole('button', { name: '系统管理' }).click()
     await expect(nav.getByRole('link', { name: '操作日志' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -459,7 +468,7 @@ test('多尺寸导航、表格内滚动、缩放和小屏详情', async ({ page,
   }
   await button(page, '详情').first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('新管理员李林')
+  await expect(dialog).toContainText('李林')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true }).last()).toBeInViewport({
     ratio: 1,
   })
@@ -472,7 +481,7 @@ test('多尺寸导航、表格内滚动、缩放和小屏详情', async ({ page,
   await expect(page.locator('[role="tooltip"]').filter({ hasText: '切换到亮色主题' })).toBeHidden()
   await page.screenshot({ path: info.outputPath('logs-dark.png'), animations: 'disabled' })
   await button(page, '详情').first().click()
-  await expect(dialog).toContainText('新管理员李林')
+  await expect(dialog).toContainText('李林')
   await page.screenshot({ path: info.outputPath('detail.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -578,6 +587,91 @@ test('总览刷新只请求最新汇总，保留分页快照、筛选草稿和�
     .toEqual({ ...defaults, page: '3', success: 'false', snapshot_id: first.id })
 })
 
+test('表格按模块编码和操作人 ID 跟随卡片颜色，统计重排后同步', async ({ page, api }) => {
+  api.signedIn = true
+  await mock(page)
+  const people = summary.recent_operators
+    .slice(0, 2)
+    .map((person) => ({ ...person, operator_name: '同名' }))
+  const modules = [...summary.top_modules]
+  const secondId = people[1]!.operator_id
+  await page.route('**' + root + '/summary**', (r) =>
+    ok(r, { ...summary, recent_operators: people, top_modules: modules }),
+  )
+  await page.route('**' + root + '?**', (r) =>
+    ok(r, {
+      items: [
+        first,
+        {
+          ...first,
+          id: '22',
+          operator_id: secondId,
+          module: 'auth',
+          action: 'auth.login',
+        },
+        { ...first, id: '21', operator_id: '12345', module: 'other' },
+      ],
+      page: 1,
+      page_size: 10,
+      total: 3,
+      snapshot_id: first.id,
+    }),
+  )
+  await page.goto('/operation-logs')
+  const rows = page.getByRole('table').locator('tbody tr')
+  const color = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor)
+  async function check() {
+    for (const [name, column, keys, order] of [
+      ['高频操作模块', 3, modules.map((x) => x.module), ['admin_users', 'auth']],
+      ['最近活跃操作人', 1, people.map((x) => x.operator_id), [first.operator_id, secondId]],
+    ] as const) {
+      const items = page.getByRole('list', { name }).getByRole('listitem')
+      const labels = rows.locator('td:nth-child(' + (column + 1) + ') > *')
+      const colors = await Promise.all([color(items.nth(0)), color(items.nth(1))])
+      expect(colors[0]).not.toBe(colors[1])
+      for (const [i, key] of order.entries())
+        expect(await color(labels.nth(i))).toBe(colors[keys.indexOf(key)])
+      expect(colors).not.toContain(await color(labels.nth(2)))
+    }
+  }
+  await check()
+  people.reverse()
+  modules.reverse()
+  await button(page, '刷新统计').click()
+  await expect(
+    page.getByRole('list', { name: '高频操作模块' }).getByRole('listitem').first(),
+  ).toContainText('管理员管理')
+  await check()
+  await button(page, '切换到暗色主题').click()
+  await check()
+})
+test('模块和操作人列表各自滚动，条目底色不同', async ({ page, api }) => {
+  api.signedIn = true
+  await mock(page)
+  await page.route('**' + root + '/summary**', (r) =>
+    ok(r, {
+      ...summary,
+      top_modules: Array.from({ length: 5 }, (_, i) => ({
+        module: 'module' + i,
+        module_name: '模块' + i,
+        count: 5 - i,
+      })),
+    }),
+  )
+  await page.goto('/operation-logs')
+  for (const name of ['高频操作模块', '最近活跃操作人']) {
+    const list = page.getByRole('list', { name })
+    await expect(list.getByRole('listitem')).toHaveCount(5)
+    const colors = await list
+      .getByRole('listitem')
+      .evaluateAll((nodes) => nodes.map((el) => getComputedStyle(el).backgroundColor))
+    expect(new Set(colors).size).toBe(5)
+    await list.press('End')
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await list.press('Home')
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0)
+  }
+})
 test('四张等宽统计卡展示全成功快照、模块次数和单个请求时间', async ({ page, api }, info) => {
   api.signedIn = true
   api.identity.expires_at = '2026-12-18T12:00:00Z'
@@ -603,7 +697,7 @@ test('四张等宽统计卡展示全成功快照、模块次数和单个请求�
   await page.route('**' + root + '/summary**', (r) => ok(r, sample))
   await page.route('**' + root + '?**', (r) =>
     ok(r, {
-      items: Array.from({ length: 20 }, (_, i) => {
+      items: Array.from({ length: 10 }, (_, i) => {
         const person = sample.recent_operators[i % 3]!
         return {
           ...first,
@@ -615,7 +709,7 @@ test('四张等宽统计卡展示全成功快照、模块次数和单个请求�
       }),
       total: 286,
       page: 1,
-      page_size: 20,
+      page_size: 10,
       snapshot_id: sample.snapshot_id,
     } satisfies components['schemas']['LogPage']),
   )
@@ -638,9 +732,63 @@ test('四张等宽统计卡展示全成功快照、模块次数和单个请求�
     .getByRole('article')
     .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
   expect(boxes).toHaveLength(4)
-  for (const box of boxes) {
-    expect(box.top).toEqual(boxes[0].top)
+  const form = await page.locator('form').boundingBox()
+  const table = await page.getByRole('table').boundingBox()
+  expect(form!.x + form!.width).toBeLessThan(boxes[0].left)
+  expect(boxes[2].top).toBeGreaterThan(boxes[0].bottom)
+  expect(table!.y).toBeGreaterThan(Math.max(form!.y + form!.height, boxes[3].bottom))
+  for (const [i, box] of boxes.entries()) {
+    expect(box.top).toEqual(boxes[i < 2 ? 0 : 2].top)
+    await expect(stats.getByRole('article').nth(i)).toHaveCSS('background-image', /linear-gradient/)
     expect(Math.abs(box.width - boxes[0].width)).toBeLessThan(1)
   }
   await stats.screenshot({ path: info.outputPath('cards.png'), animations: 'disabled' })
 })
+for (const [action, change, values] of [
+  [
+    'departments.update',
+    { directory: { id: '786', changed_fields: ['name', 'description'] } },
+    ['部门变更', '786', '名称、说明'],
+  ],
+  [
+    'roles.update_permissions',
+    { directory: { id: '785', added: ['ods.view'], removed: ['ods.old'] } },
+    ['785', 'ods.view', 'ods.old'],
+  ],
+  [
+    'admin_users.update_memberships',
+    {
+      membership: {
+        id: '761',
+        added_departments: ['762'],
+        removed_departments: ['763'],
+        added_roles: ['764'],
+        removed_roles: ['765'],
+      },
+    },
+    ['761', '762', '763', '764', '765'],
+  ],
+] as const) {
+  test(action + ' 展示归属或授权变化，忽略额外字段', async ({ page, api }) => {
+    api.signedIn = true
+    await mock(page)
+    const row = { ...first, action, module: action.split('.')[0]! }
+    await page.route('**/api/v1/operation-logs?*', (r) =>
+      ok(r, { items: [row], total: 1, page: 1, page_size: 10, snapshot_id: first.id }),
+    )
+    await page.route('**/api/v1/operation-logs/' + first.id, (r) =>
+      ok(r, {
+        ...row,
+        details: null,
+        request_id: 'audit_12',
+        ...change,
+        private_note: 'sensitive-test',
+      }),
+    )
+    await page.goto('/operation-logs')
+    await button(page, '详情').first().click()
+    const d = page.getByRole('dialog')
+    for (const value of values) await expect(d).toContainText(value)
+    await expect(d).not.toContainText(/sensitive-test|无额外业务详情/)
+  })
+}

@@ -104,6 +104,20 @@ async def signin(client, username, password):
     return await client.post(LOGIN, json=await form(client, username=username, password=password))
 
 
+async def verify_denial_then_promote(account, client, child_id):
+    before = await rows(account)
+    assert not next(row for row in before if row["id"] == int(child_id))["is_admin"]
+    images = set(await account.redis.keys("*:captcha:register:*"))
+    error(await client.post(IMAGE), 403, "AUTH_FORBIDDEN")
+    error(await client.post(CREATE, json=details()), 403, "AUTH_FORBIDDEN")
+    assert await rows(account) == before
+    assert set(await account.redis.keys("*:captcha:register:*")) == images
+    async with account.engine.begin() as db:
+        await db.execute(
+            text("UPDATE admin_users SET is_admin=1 WHERE id=:id"), {"id": int(child_id)}
+        )
+
+
 async def test_creator_child_and_lost_response(account, capsys):
     a = account.c
     request = await registration(a)
@@ -139,7 +153,7 @@ async def test_creator_child_and_lost_response(account, capsys):
             "expires_at",
         }
         b.headers["X-CSRF-Token"] = profile.json()["data"]["csrf_token"]
-        # No roles and no compulsory password change.
+        await verify_denial_then_promote(account, b, child["id"])
         grand = created(await b.post(CREATE, json=await registration(b, 2) | {"email": " "}))
         assert grand["initial_password"] != initial
         assert (await rows(account))[-1]["created_by"] == child["id"]
@@ -184,12 +198,12 @@ async def test_protection_precedes_writes(account):
     async with browser(account.options) as b:
         await protected_requests(b, 401, "AUTH_UNAUTHORIZED")
         await authenticate(b)
-        await protected_requests(a, 403, "AUTH_FORBIDDEN", {"Origin": "https://bad.test"})
+        await protected_requests(a, 403, "AUTH_ORIGIN_FORBIDDEN", {"Origin": "https://bad.test"})
         await protected_requests(
-            a, 403, "AUTH_FORBIDDEN", {"X-CSRF-Token": b.headers["X-CSRF-Token"]}
+            a, 403, "AUTH_CSRF_INVALID", {"X-CSRF-Token": b.headers["X-CSRF-Token"]}
         )
         del b.headers["X-CSRF-Token"]
-        await protected_requests(b, 403, "AUTH_FORBIDDEN")
+        await protected_requests(b, 403, "AUTH_CSRF_INVALID")
     assert (await rows(account)) == before
     assert not await account.redis.keys("*:captcha:register:*")
     for field, value in (("status", 0), ("password_version", 8)):
@@ -487,6 +501,7 @@ async def test_account_limits_across_devices(account):
         signed = await signin(same_ip, child["username"], child["initial_password"])
         check(signed, 200)
         same_ip.headers["X-CSRF-Token"] = signed.json()["data"]["csrf_token"]
+        await verify_denial_then_promote(account, same_ip, child["id"])
         created(await same_ip.post(CREATE, json=await registration(same_ip, 2)))
         check(
             await same_ip.patch(

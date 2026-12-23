@@ -74,10 +74,10 @@ test('无可选机构时仍显示全部机构，查询不带机构 ID，上传�
   page,
   reads,
 }, info) => {
-  await page.route('**/api/v1/medical-institutions?*', (route) =>
+  await page.route('**/api/v1/ods/institution-options?*', (route) =>
     success(route, { items: [], page: 1, page_size: 20, total: 0 }),
   )
-  const list = () => page.waitForResponse('**/api/v1/medical-institutions?*')
+  const list = () => page.waitForResponse('**/api/v1/ods/institution-options?*')
   await Promise.all([list(), page.goto('/ods')])
   const form = page.getByRole('form', { name: '批次筛选' })
   await expect(page.getByText('十二月随访汇总')).toBeVisible()
@@ -102,17 +102,17 @@ test('窄屏长机构名不撑宽页面，可加载下一页并按机构 ID 查�
   const more = {
     ...institution,
     id: '121',
-    institution_code: 'MI000021',
     institution_name: '云桥模拟医院',
   }
   const first = Array.from({ length: 20 }, (_, i) => ({
     ...institution,
     id: String(101 + i),
-    institution_code: 'MI' + String(i + 1).padStart(6, '0'),
     institution_name: i ? '示范机构' + i : name,
   }))
-  await page.route('**/api/v1/medical-institutions?*', (route) => {
-    const n = Number(new URL(route.request().url()).searchParams.get('page'))
+  await page.route('**/api/v1/ods/institution-options?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get('purpose')).toBe('filter')
+    const n = Number(params.get('page'))
     return success(route, { items: n === 1 ? first : [more], page: n, page_size: 20, total: 21 })
   })
   await page.setViewportSize({ width: 390, height: 844 })

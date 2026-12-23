@@ -80,3 +80,30 @@ test('宽屏展示病程示意图，紧凑屏幕保留完整表单', async ({ pa
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
+
+test('登录后权限立即失效，重新登录时使用新验证码', async ({ page, api }) => {
+  api.failOnce('GET /api/v1/admin-users/me/permissions', 401, 'AUTH_UNAUTHORIZED')
+  await page.goto('/login')
+  const password = page.getByLabel('密码', { exact: true })
+  const code = page.getByLabel('图形验证码', { exact: true })
+  const submit = page.getByRole('button', { name: '立即登录' })
+  await page.getByLabel('用户名', { exact: true }).fill('fang_ning')
+  await expect(page.locator('form img')).toHaveAttribute('src', /^data:image/)
+  const consumed = api.lastImage
+  await password.fill('sample-only')
+  await code.fill('ABCD1')
+  await submit.click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '重新登录' }).click()
+  await expect(code).toBeEmpty()
+  await expect(password).toBeEmpty()
+  await expect.poll(() => api.count(loginImage)).toBe(2)
+  await expect(page.locator('form img')).toHaveAttribute('src', /^data:image/)
+  const fresh = api.lastImage
+  expect(fresh).not.toBe(consumed)
+  await password.fill('sample-only')
+  await code.fill('K7M3P')
+  await submit.click()
+  await expect(page).toHaveURL('/operation-logs')
+  expect(api.count(login)).toBe(2)
+  expect(api.body(login)).toMatchObject({ captcha_id: fresh, captcha_code: 'K7M3P' })
+})

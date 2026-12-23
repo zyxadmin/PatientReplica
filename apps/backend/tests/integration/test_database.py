@@ -72,7 +72,8 @@ def test_alembic_upgrade_downgrade(mysql, tmp_path):
         "    pass", '    op.create_table("migration_probe", sa.Column("n", sa.Integer()))', 1
     ).replace("    pass", '    op.drop_table("migration_probe")', 1)
     script.write_text(source, encoding="utf-8")
-    assert "CREATE TABLE migration_probe" in alembic("upgrade", "head", "--sql")
+    # Only the temporary revision can be rendered offline after the online RBAC preflight.
+    assert "CREATE TABLE migration_probe" in alembic("upgrade", "20261222_02:head", "--sql")
     alembic("upgrade", "head")
     assert "aa01" in alembic("current")
     assert "migration_probe" in asyncio.run(tables())

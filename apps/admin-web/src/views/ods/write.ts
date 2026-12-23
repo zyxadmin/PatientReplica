@@ -23,13 +23,17 @@ export function useWrite() {
       )
       if (!controller.signal.aborted) return result
     } catch (e) {
-      if (!auth.user || controller.signal.aborted) return
       const err = e instanceof RequestError ? e : null
+      if (!auth.user || controller.signal.aborted) {
+        // 权限刷新可能先卸载组件。明确拒绝的写入不应继续占用会话内的待核对标记。
+        if (err?.status === 403) failed?.(err)
+        return
+      }
       const status = err?.status
       let message: string
       if (status === 503 && err?.code === 'ODS_NOT_READY')
         message = '原始数据服务尚未就绪，本次未受理'
-      else if (status === 403) message = '没有操作权限'
+      else if (status === 403) message = err?.message ?? '没有操作权限'
       else if (status === 409) message = '当前状态冲突，请核实后刷新'
       else if (status === 422) message = '请求参数无效，请检查填写内容'
       else if (status === 413) message = '文件大小或数量超出限制'

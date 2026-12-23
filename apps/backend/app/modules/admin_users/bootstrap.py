@@ -41,6 +41,7 @@ async def initialize_local_admin(
                 phone=identity.normalize_phone("13900000000"),
                 email=None,
                 password_hash=encoded,
+                is_admin=True,
                 created_by=None,
             ),
         )

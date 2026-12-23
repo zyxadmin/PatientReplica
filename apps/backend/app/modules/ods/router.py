@@ -1,15 +1,19 @@
-"""Administrative ODS routes. Storage configuration gates the entire module."""
+"""Administrative ODS routes. Institution options do not require file storage."""
 
 import base64
 import hmac
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Annotated, Never
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from app.api.dependencies import (
     authentication,
     get_session_factory,
+    my_permissions,
     principal,
     recorder,
     require_json,
@@ -20,12 +24,15 @@ from app.core.exceptions import ApplicationError
 from app.modules.auth.tokens import Principal
 from app.modules.ods import schema as s
 from app.modules.ods import service, storage
+from app.modules.ods.permissions import REPROCESS, UPLOAD, VIEW, VIEW_RECORDS, VOID
+from app.modules.rbac.service import MyPermissions
 
 router = APIRouter(
     prefix="/ods",
     tags=["ods"],
     responses={
         401: {"model": ErrorResponse, "description": "请重新登录"},
+        403: {"model": ErrorResponse, "description": "无权访问（AUTH_FORBIDDEN）"},
         503: {
             "model": ErrorResponse,
             "description": "操作未开放或存储未配置（ODS_NOT_READY），或依赖服务暂不可用",
@@ -36,7 +43,13 @@ _MISSING: dict[int | str, dict[str, object]] = {
     404: {"model": ErrorResponse, "description": "资源不存在"},
 }
 _WRITE: dict[int | str, dict[str, object]] = {
-    403: {"model": ErrorResponse, "description": "请求来源或 CSRF 校验失败"},
+    403: {
+        "model": ErrorResponse,
+        "description": (
+            "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，"
+            "或 CSRF 校验失败 AUTH_CSRF_INVALID"
+        ),
+    },
     409: {
         "model": ErrorResponse,
         "description": "文件已作废、任务正在等待或执行、状态不允许此操作",
@@ -55,32 +68,66 @@ _CSRF = {
 }
 
 
-async def _account(request: Request, response: Response, user: Principal) -> Principal:
-    await authentication(request).require_account(user)
-    response.headers["Cache-Control"] = "no-store"
-    return user
+@dataclass(frozen=True)
+class Access:
+    user: Principal
+    permissions: MyPermissions
 
 
 async def _read(
-    request: Request, response: Response, user: Annotated[Principal, Depends(principal)]
-) -> Principal:
-    return await _account(request, response, user)
+    response: Response,
+    user: Annotated[Principal, Depends(principal)],
+    permissions: Annotated[MyPermissions, Depends(my_permissions)],
+) -> Access:
+    permissions.require(VIEW)
+    response.headers["Cache-Control"] = "no-store"
+    return Access(user, permissions)
 
 
-async def _write(
-    request: Request, response: Response, user: Annotated[Principal, Depends(write_principal)]
-) -> Principal:
-    return await _account(request, response, user)
+Reader = Annotated[Access, Depends(_read)]
 
 
-Reader = Annotated[Principal, Depends(_read)]
-Writer = Annotated[Principal, Depends(_write)]
+def _raw(user: Reader) -> Access:
+    user.permissions.require(VIEW_RECORDS)
+    return user
+
+
+def _file_reader(request: Request, user: Reader) -> Access:
+    if "X-ODS-Patient-No" in request.headers:
+        return _raw(user)
+    return user
+
+
+def _batch_reader(request: Request, user: Reader) -> Access:
+    if "batch_name" in request.query_params:
+        return _raw(user)
+    return user
+
+
+def _write(code: str) -> Callable[..., Awaitable[Access]]:
+    async def check(
+        response: Response,
+        user: Annotated[Principal, Depends(write_principal)],
+        permissions: Annotated[MyPermissions, Depends(my_permissions)],
+    ) -> Access:
+        permissions.require(code)
+        response.headers["Cache-Control"] = "no-store"
+        return Access(user, permissions)
+
+    return check
+
+
+RawReader = Annotated[Access, Depends(_raw)]
+Uploader = Annotated[Access, Depends(_write(UPLOAD))]
+Reprocessor = Annotated[Access, Depends(_write(REPROCESS))]
+Voider = Annotated[Access, Depends(_write(VOID))]
 Paging = Annotated[s.PageQuery, Query()]
 PatientHeader = Annotated[
     str | None,
     Header(
         alias="X-ODS-Patient-No",
-        description="脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。"
+        description="提供此头需 ods.view_records。"
+        "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。"
         "非空白，保留大小写、空格和前导零，精确匹配。",
     ),
 ]
@@ -110,18 +157,68 @@ def _not_ready() -> Never:
     raise ApplicationError(503, "ODS_NOT_READY", "原始数据管理接口暂未开放")
 
 
-def _directory(request: Request, user: Principal) -> service.Directory:
+def _directory(request: Request, user: Access) -> service.Directory:
     root = request.app.state.settings.ods_storage_root
     if root is None:
         _not_ready()
     sessions = get_session_factory(request)
     if sessions is None:
         raise ApplicationError(503, "ODS_UNAVAILABLE", "原始数据服务暂不可用")
-    return service.Directory(sessions, user, root, request.app.state.settings.ods_dispatch_enabled)
+    return service.Directory(
+        sessions,
+        user.user,
+        root,
+        request.app.state.settings.ods_dispatch_enabled,
+    )
 
 
 def _success[T](request: Request, data: T, message: str = "查询成功") -> Success[T]:
     return Success(code="SUCCESS", message=message, data=data, request_id=request.state.request_id)
+
+
+def _visible[T: BaseModel](request: Request, user: Access, data: T) -> Success[T]:
+    if VIEW_RECORDS not in user.permissions.permissions:
+        service.overview(data)
+    return _success(request, data)
+
+
+@router.get(
+    "/institution-options",
+    operation_id="list_ods_institution_options",
+    summary="按用途查询机构选项",
+    description="upload 要求 ods.upload，仅含启用机构。filter 要求 ods.view，含停用机构。"
+    "按 ID 降序，仅返回 ID 和名称。无需配置文件存储。"
+    "示例：?purpose=filter&page=1&page_size=20。",
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": "SUCCESS",
+                        "message": "查询成功",
+                        "request_id": "a" * 32,
+                        "data": {
+                            "items": [{"id": "1", "institution_name": "示例机构"}],
+                            "total": 1,
+                            "page": 1,
+                            "page_size": 20,
+                        },
+                    }
+                }
+            }
+        },
+        503: {"model": ErrorResponse, "description": "认证或机构查询服务暂不可用"},
+    },
+)
+async def institution_options(
+    request: Request, user: Reader, query: Annotated[s.InstitutionOptionQuery, Query()]
+) -> Success[s.OdsPage[s.OdsInstitutionOption]]:
+    if query.purpose == "upload":
+        user.permissions.require(UPLOAD)
+    sessions = get_session_factory(request)
+    if sessions is None:
+        raise ApplicationError(503, "ODS_UNAVAILABLE", "原始数据服务暂不可用")
+    return _success(request, await service.institution_options(sessions, query))
 
 
 @router.get(
@@ -138,12 +235,15 @@ async def summary(request: Request, user: Reader) -> Success[s.OdsSummary]:
     "/import-batches",
     operation_id="list_ods_import_batches",
     summary="筛选导入批次",
-    description="按创建时间和 ID 降序排列。声明日期范围按相交筛选，上传时间左闭右开。",
+    description="按批次名筛选需 ods.view_records。按创建时间和 ID 降序排列。"
+    "声明日期范围按相交筛选，上传时间左闭右开。",
 )
 async def batches(
-    request: Request, user: Reader, query: Annotated[s.BatchQuery, Query()]
+    request: Request,
+    user: Annotated[Access, Depends(_batch_reader)],
+    query: Annotated[s.BatchQuery, Query()],
 ) -> Success[s.OdsPage[s.BatchRow]]:
-    return _success(request, await _directory(request, user).batches(query))
+    return _visible(request, user, await _directory(request, user).batches(query))
 
 
 @router.post(
@@ -151,7 +251,7 @@ async def batches(
     operation_id="create_ods_import_batch",
     summary="创建批次并上传 Excel",
     description=(
-        "同一管理员的相同幂等键和相同内容返回原受理结果。改变内容须换键。"
+        "同一账号的相同幂等键和相同内容返回原受理结果。改变内容须换键。"
         "机构须启用，声明起日不得晚于止日。按机构和 SHA-256 对未作废原件查重。"
         "至少一份受理返回 202，按 task_id 查询导入进度。全部重复返回 409，"
         "无受理且包含无效文件返回 422。未配置存储时不受理，不读取或保存上传内容。"
@@ -183,7 +283,7 @@ async def batches(
 )
 async def upload(
     request: Request,
-    user: Writer,
+    user: Uploader,
     idempotency_key: Annotated[
         str,
         Header(
@@ -204,6 +304,7 @@ async def upload(
     ):
         raise ApplicationError(422, "COMMON_VALIDATION_ERROR", "请检查上传类型和幂等键")
     directory = _directory(request, user)
+    log = recorder(request)
     try:
         async with storage.stage(
             directory.root,
@@ -211,7 +312,7 @@ async def upload(
             request.stream(),
             request.app.state.settings.ods_max_upload_bytes,
         ) as submission:
-            result = await directory.admit(submission, idempotency_key, recorder(request))
+            result = await directory.admit(submission, idempotency_key, log)
     except service.NoAcceptance as failure:
         duplicate = [f for f in failure.items if isinstance(f, s.DuplicateFile)]
         error: s.UploadConflict | s.UploadInvalid
@@ -233,6 +334,8 @@ async def upload(
                 data=None,
                 files=failure.items,
             )
+        # Both receipt rejections return directly after the admission rollback.
+        log.failure(error.code)
         return JSONResponse(
             error.model_dump(mode="json"), status_code=status, headers={"Cache-Control": "no-store"}
         )
@@ -248,7 +351,7 @@ async def upload(
     responses=_MISSING,
 )
 async def batch(request: Request, batch_id: s.OdsId, user: Reader) -> Success[s.BatchDetail]:
-    return _success(request, await _directory(request, user).batch(batch_id))
+    return _visible(request, user, await _directory(request, user).batch(batch_id))
 
 
 @router.get(
@@ -260,7 +363,7 @@ async def batch(request: Request, batch_id: s.OdsId, user: Reader) -> Success[s.
 async def files(
     request: Request, batch_id: s.OdsId, user: Reader, query: Paging
 ) -> Success[s.OdsPage[s.FileRow]]:
-    return _success(request, await _directory(request, user).files(batch_id, query))
+    return _visible(request, user, await _directory(request, user).files(batch_id, query))
 
 
 @router.post(
@@ -272,7 +375,7 @@ async def files(
     responses={**_MISSING, **_WRITE},
 )
 async def void_batch(
-    batch_id: s.OdsId, request: Request, user: Writer, body: s.OdsVoid
+    batch_id: s.OdsId, request: Request, user: Voider, body: s.OdsVoid
 ) -> Success[s.BatchDetail]:
     require_json(request)
     detail = await _directory(request, user).void_batch(int(batch_id), body, recorder(request))
@@ -288,10 +391,15 @@ async def void_batch(
     "不可查工作表数量为 null。作废历史仍可查，完整性与作废状态分别判断。",
 )
 async def file_detail(
-    request: Request, file_id: s.OdsId, user: Reader, patient_no: PatientHeader = None
+    request: Request,
+    file_id: s.OdsId,
+    user: Annotated[Access, Depends(_file_reader)],
+    patient_no: PatientHeader = None,
 ) -> Success[s.FileDetail]:
-    return _success(
-        request, await _directory(request, user).file(file_id, _patient(request, user, patient_no))
+    return _visible(
+        request,
+        user,
+        await _directory(request, user).file(file_id, _patient(request, user.user, patient_no)),
     )
 
 
@@ -304,7 +412,7 @@ async def file_detail(
 async def sheets(
     request: Request, file_id: s.OdsId, user: Reader, query: Paging
 ) -> Success[s.OdsPage[s.SheetRow]]:
-    return _success(request, await _directory(request, user).sheets(file_id, query))
+    return _visible(request, user, await _directory(request, user).sheets(file_id, query))
 
 
 @router.get(
@@ -315,7 +423,7 @@ async def sheets(
     responses=_MISSING,
 )
 async def dictionary(
-    request: Request, file_id: s.OdsId, user: Reader, query: Paging
+    request: Request, file_id: s.OdsId, user: RawReader, query: Paging
 ) -> Success[s.OdsPage[s.DictionaryEntry]]:
     return _success(request, await _directory(request, user).dictionary(file_id, query))
 
@@ -329,7 +437,7 @@ async def dictionary(
 async def tasks(
     request: Request, file_id: s.OdsId, user: Reader, query: Paging
 ) -> Success[s.OdsPage[s.ImportTask]]:
-    return _success(request, await _directory(request, user).tasks(file_id, query))
+    return _visible(request, user, await _directory(request, user).tasks(file_id, query))
 
 
 @router.post(
@@ -344,7 +452,7 @@ async def tasks(
 async def retry_failed_rows(
     request: Request,
     file_id: s.OdsId,
-    user: Writer,
+    user: Reprocessor,
     expected_latest_task_id: s.OdsId | None = None,
 ) -> Success[s.ImportTask]:
     task = await _directory(request, user).reimport(
@@ -365,7 +473,7 @@ async def retry_failed_rows(
 async def rescan_file(
     request: Request,
     file_id: s.OdsId,
-    user: Writer,
+    user: Reprocessor,
     expected_latest_task_id: s.OdsId | None = None,
 ) -> Success[s.ImportTask]:
     task = await _directory(request, user).reimport(
@@ -383,7 +491,7 @@ async def rescan_file(
     responses={**_MISSING, **_WRITE},
 )
 async def void_file(
-    file_id: s.OdsId, request: Request, user: Writer, body: s.OdsVoid
+    file_id: s.OdsId, request: Request, user: Voider, body: s.OdsVoid
 ) -> Success[s.FileDetail]:
     require_json(request)
     detail = await _directory(request, user).void_file(int(file_id), body, recorder(request))
@@ -396,7 +504,7 @@ async def void_file(
     summary="查看工作表及原始表头",
     responses=_MISSING,
 )
-async def sheet(request: Request, sheet_id: s.OdsId, user: Reader) -> Success[s.SheetDetail]:
+async def sheet(request: Request, sheet_id: s.OdsId, user: RawReader) -> Success[s.SheetDetail]:
     return _success(request, await _directory(request, user).sheet(sheet_id))
 
 
@@ -421,7 +529,7 @@ async def sheet(request: Request, sheet_id: s.OdsId, user: Reader) -> Success[s.
 async def records(
     request: Request,
     sheet_id: s.OdsId,
-    user: Reader,
+    user: RawReader,
     patient_no: PatientHeader = None,
     file_id: Annotated[
         s.OdsId | None, Header(alias="X-ODS-File-Id", description="患者模式下当前文件 ID")
@@ -441,7 +549,7 @@ async def records(
         column_nos and len(column_nos) != len(set(column_nos))
     ):
         raise ApplicationError(422, "COMMON_VALIDATION_ERROR", "请检查游标、起始行和列号")
-    patient = _patient(request, user, patient_no)
+    patient = _patient(request, user.user, patient_no)
     # FastAPI binds only the last scalar value. An earlier patient cursor must not be lost.
     cursors = request.query_params.getlist("cursor")
     if patient or "X-ODS-File-Id" in request.headers or any(c.startswith("pt1.") for c in cursors):
@@ -469,7 +577,7 @@ async def records(
     responses=_MISSING,
 )
 async def task(request: Request, task_id: s.OdsId, user: Reader) -> Success[s.ImportTask]:
-    return _success(request, await _directory(request, user).task(task_id))
+    return _visible(request, user, await _directory(request, user).task(task_id))
 
 
 @router.get(
@@ -478,7 +586,7 @@ async def task(request: Request, task_id: s.OdsId, user: Reader) -> Success[s.Im
 async def issues(
     request: Request, user: Reader, query: Annotated[s.ImportErrorQuery, Query()]
 ) -> Success[s.OdsPage[s.ImportIssue]]:
-    return _success(request, await _directory(request, user).issues(query))
+    return _visible(request, user, await _directory(request, user).issues(query))
 
 
 @router.get(
@@ -488,4 +596,4 @@ async def issues(
     responses=_MISSING,
 )
 async def issue(request: Request, error_id: s.OdsId, user: Reader) -> Success[s.IssueDetail]:
-    return _success(request, await _directory(request, user).issue(error_id))
+    return _visible(request, user, await _directory(request, user).issue(error_id))

@@ -2,9 +2,10 @@
 import NavigationGroups from './NavigationGroups.vue'
 import TopbarActions from './TopbarActions.vue'
 import { ElIcon } from 'element-plus'
-import { Monitor, Fold, Expand, User, Document } from '@element-plus/icons-vue'
+import { Fold, Expand, Back, Right } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useLayoutStore } from '@/stores/useLayoutStore'
+import { systemGroup } from '@/router/sections'
 
 const layout = useLayoutStore()
 const auth = useAuthStore()
@@ -15,11 +16,17 @@ const auth = useAuthStore()
     <aside>
       <RouterLink class="brand" to="/" aria-label="PatientReplica 主页">
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-          <rect width="32" height="32" rx="9" fill="var(--color-primary)" />
+          <defs>
+            <linearGradient id="brand-gradient" x2="100%" y2="45%">
+              <stop stop-color="var(--nav-blue)" />
+              <stop offset="1" stop-color="var(--nav-cyan)" />
+            </linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="8" fill="url(#brand-gradient)" />
           <path
             d="M5 17h6l3-9 4 16 3-10 2 3h4"
             fill="none"
-            stroke="var(--text-on-action)"
+            stroke="var(--el-color-white, white)"
             stroke-width="2.2"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -28,17 +35,20 @@ const auth = useAuthStore()
         <span>PatientReplica</span>
       </RouterLink>
       <nav aria-label="主导航">
-        <RouterLink v-if="auth.user" :to="{ name: 'operation-logs' }" aria-label="操作日志"
-          ><ElIcon :size="18"><Document /></ElIcon><span>操作日志</span></RouterLink
-        >
-        <RouterLink v-if="auth.user" :to="{ name: 'admin-users' }" aria-label="管理员管理"
-          ><ElIcon :size="18"><User /></ElIcon><span>管理员管理</span></RouterLink
-        >
-        <NavigationGroups v-if="auth.user" />
-        <RouterLink :to="{ name: 'health' }" aria-label="系统状态"
-          ><ElIcon :size="18"><Monitor /></ElIcon><span>系统状态</span></RouterLink
-        >
+        <NavigationGroups />
       </nav>
+      <button
+        class="sidebar-toggle"
+        type="button"
+        :aria-expanded="!layout.isCollapsed"
+        :aria-label="layout.isCollapsed ? '展开侧栏' : '收起侧栏'"
+        @click="layout.toggleSidebar()"
+      >
+        <ElIcon :size="17" aria-hidden="true"
+          ><Right v-if="layout.isCollapsed" /><Back v-else
+        /></ElIcon>
+        <span v-if="!layout.isCollapsed">收起侧栏</span>
+      </button>
     </aside>
     <div class="workspace">
       <header>
@@ -46,7 +56,7 @@ const auth = useAuthStore()
           class="toggle"
           type="button"
           @click="layout.toggleSidebar()"
-          :aria-label="layout.isCollapsed ? '展开侧栏' : '收起侧栏'"
+          aria-label="切换侧栏"
           :aria-expanded="!layout.isCollapsed"
         >
           <ElIcon :size="18"><Expand v-if="layout.isCollapsed" /><Fold v-else /></ElIcon>
@@ -56,8 +66,11 @@ const auth = useAuthStore()
         <TopbarActions />
       </header>
       <nav v-if="auth.user" class="mobile-nav" aria-label="移动导航">
-        <RouterLink to="/operation-logs">操作日志</RouterLink>
-        <RouterLink to="/admin-users">管理员管理</RouterLink>
+        <template v-if="auth.isAdmin">
+          <RouterLink v-for="item in systemGroup.items" :key="item.path" :to="item.path">{{
+            item.title
+          }}</RouterLink>
+        </template>
         <NavigationGroups mobile />
         <RouterLink to="/health">系统状态</RouterLink>
       </nav>
@@ -77,6 +90,14 @@ header {
   background: var(--bg-surface);
 }
 aside {
+  --nav-blue: oklch(55% 0.2 261);
+  --nav-cyan: oklch(70% 0.13 226);
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid var(--border-default);
 }
 .brand,
@@ -90,7 +111,12 @@ header,
 .brand {
   min-height: var(--topbar-height);
   padding: 0 20px;
-  font-size: 18px;
+  gap: 12px;
+  font-size: 19px;
+  svg {
+    flex: none;
+    filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--nav-blue) 14%, transparent));
+  }
   font-weight: 700;
   letter-spacing: -0.4px;
   color: var(--text-primary);
@@ -98,8 +124,29 @@ header,
 a {
   text-decoration: none;
 }
-nav {
-  padding: 20px 12px;
+aside nav {
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 12px 10px;
+  margin: auto 14px 12px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  &:hover {
+    background: var(--bg-subtle);
+    color: var(--color-action);
+  }
 }
 nav a {
   padding: 12px 16px;
@@ -161,9 +208,13 @@ main {
 @mixin compact {
   grid-template-columns: 68px minmax(0, 1fr);
   .brand,
-  aside nav a {
+  .sidebar-toggle {
     padding-inline: 0;
     justify-content: center;
+  }
+  aside nav {
+    overflow: visible;
+    padding-inline: 12px;
   }
   aside span {
     display: none;
@@ -176,8 +227,21 @@ main {
   .shell {
     @include compact;
   }
-  .toggle {
+  .toggle,
+  .sidebar-toggle {
     display: none;
+  }
+}
+@media (max-height: 510px) {
+  .collapsed aside {
+    position: static;
+    height: auto;
+  }
+}
+@media (max-width: 991px) and (max-height: 510px) {
+  aside {
+    position: static;
+    height: auto;
   }
 }
 @media (max-width: 767px) {

@@ -14,6 +14,7 @@ export async function openCreate(page: Page) {
       },
     })
   })
+  await page.getByRole('button', { name: '系统管理' }).click()
   await page.getByRole('link', { name: '管理员管理' }).click()
   const create = page.getByRole('button', { name: '新增账号' })
   await create.click()

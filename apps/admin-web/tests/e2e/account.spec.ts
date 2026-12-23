@@ -87,6 +87,7 @@ test('管理员管理页开户后保持身份且只展示一次服务端密码',
     phone: '13900000000',
     captcha_code: 'R5T7K',
     captcha_id: id,
+    is_admin: false,
   })
   await checkStorage(page, initial, api.identity.csrf_token, '13900000000')
   // 隔离系统剪贴板，检查两个复制按钮各自传入的值。

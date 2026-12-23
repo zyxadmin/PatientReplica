@@ -5,6 +5,8 @@ import { formatTime } from '@/utils/localTime'
 
 const props = defineProps<{
   summary?: LogSummary
+  moduleColors: ReadonlyMap<string, string>
+  operatorColors: ReadonlyMap<string, string>
   requestedAt?: string
   loading: boolean
   failed: boolean
@@ -94,8 +96,12 @@ const localTime = computed(() => (props.requestedAt ? formatTime(props.requested
         </svg>
         高频操作模块
       </h2>
-      <ol v-if="summary?.top_modules.length" class="modules">
-        <li v-for="item in summary.top_modules" :key="item.module">
+      <ol v-if="summary?.top_modules.length" class="modules" tabindex="0" aria-label="高频操作模块">
+        <li
+          v-for="item in summary.top_modules"
+          :key="item.module"
+          :style="{ backgroundColor: moduleColors.get(item.module) }"
+        >
           {{ item.module_name }} · {{ number.format(item.count) }}次
         </li>
       </ol>
@@ -119,8 +125,17 @@ const localTime = computed(() => (props.requestedAt ? formatTime(props.requested
           }}</time></span
         >
       </header>
-      <ol v-if="summary?.recent_operators.length" class="people">
-        <li v-for="person in summary.recent_operators" :key="person.operator_id">
+      <ol
+        v-if="summary?.recent_operators.length"
+        class="people"
+        tabindex="0"
+        aria-label="最近活跃操作人"
+      >
+        <li
+          v-for="person in summary.recent_operators"
+          :key="person.operator_id"
+          :style="{ backgroundColor: operatorColors.get(person.operator_id) }"
+        >
           <span aria-hidden="true" class="avatar">{{
             Array.from(person.operator_name.trim())[0]
           }}</span>
@@ -134,7 +149,7 @@ const localTime = computed(() => (props.requestedAt ? formatTime(props.requested
 <style scoped lang="scss">
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--section-gap);
   color: var(--text-secondary);
   font-size: 12px;
@@ -145,8 +160,18 @@ article {
   flex-direction: column;
   min-height: 162px;
   padding: 16px 17px;
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-hover);
+  --accent: var(--status-success-dot);
+  background: linear-gradient(
+    135deg,
+    var(--bg-surface),
+    color-mix(in srgb, var(--accent) 12%, var(--bg-surface))
+  );
+  &:nth-child(3) {
+    --accent: var(--status-warning-dot);
+  }
+  &:nth-child(4) {
+    --accent: var(--status-info-dot);
+  }
 }
 header,
 h2,
@@ -177,7 +202,7 @@ svg {
   stroke-linecap: round;
 }
 h2 svg {
-  color: var(--text-secondary);
+  color: var(--accent);
 }
 .overview {
   --tint: color-mix(in srgb, var(--color-primary) 9%, var(--bg-surface));
@@ -305,29 +330,20 @@ ol,
 }
 ol {
   list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
   gap: 6px;
+  max-height: 108px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
 }
 li {
-  max-width: 100%;
-  border-radius: var(--radius-badge);
+  min-width: 0;
+  min-height: 32px;
+  border-radius: var(--radius-control);
+  padding: 5px 10px;
   font-weight: 500;
-  color: var(--text-body);
-}
-.modules li {
-  background: var(--bg-canvas);
-  padding: 3px 10px;
-  &:first-child {
-    background: color-mix(in srgb, var(--color-primary) 9%, var(--color-primary-soft));
-    color: color-mix(in srgb, var(--color-action) 65%, var(--text-primary));
-  }
-}
-.people li {
-  padding: 3px 9px 3px 4px;
-  border: 1px solid var(--border-default);
-  gap: 5px;
+  color: var(--text-primary);
 }
 .avatar {
   display: grid;
@@ -347,11 +363,6 @@ li {
   h2 {
     font-size: 13px;
     gap: 5px;
-  }
-}
-@container (max-width:955px) {
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container (max-width:490px) {

@@ -12,6 +12,8 @@ from app.modules.admin_users import model as _admin_users  # noqa: F401
 from app.modules.medical_institutions import model as _medical_institutions  # noqa: F401
 from app.modules.ods import model as _ods  # noqa: F401
 from app.modules.operation_logs import model as _operation_logs  # noqa: F401
+from app.modules.rbac import model as _rbac  # noqa: F401
+from migrations.rbac_20261222 import preflight_upgrade
 
 target_metadata = Base.metadata
 
@@ -21,6 +23,8 @@ def migrate(connection: Connection | None = None) -> None:
         context.configure(dialect_name="mysql", literal_binds=True, target_metadata=target_metadata)
     else:
         context.configure(connection=connection, target_metadata=target_metadata)
+        with connection.begin():
+            preflight_upgrade(connection)
     with context.begin_transaction():
         context.run_migrations()
 

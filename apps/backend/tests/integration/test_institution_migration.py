@@ -59,6 +59,11 @@ def test_institution_migration(mysql, tmp_path):
                 expected = old | {TABLE}
                 if await db.scalar(text("SELECT version_num FROM alembic_version")) != INSTITUTION:
                     expected |= {
+                        "departments",
+                        "roles",
+                        "user_departments",
+                        "user_roles",
+                        "role_permissions",
                         "raw_import_batch",
                         "raw_file",
                         "raw_file_sheet",

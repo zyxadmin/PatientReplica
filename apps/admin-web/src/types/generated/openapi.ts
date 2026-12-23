@@ -13,13 +13,13 @@ export interface paths {
         };
         /**
          * 分页查询管理员
-         * @description 已登录管理员可查全部账号及完整联系方式。筛选条件取交集，同值按 ID 同向排序。
+         * @description 已登录管理员可查全部账号及完整联系方式。筛选条件取交集，部门与角色须匹配同一归属。返回各部门下实际分配的角色，无角色时为空数组。保留停用部门和角色，同值按 ID 同向排序。
          */
         get: operations["list_admin_users"];
         put?: never;
         /**
-         * 创建管理用户
-         * @description 校验可信来源并消费开户验证码。仅本次成功返回初始密码，创建人身份不变。
+         * 创建账号，默认普通用户
+         * @description 仅管理员。校验可信来源并消费开户验证码。创建人身份不变。仅首次成功响应返回初始密码，无法再次查询。重复或并发开户可能触发验证码失效或唯一冲突。超时或 503 时结果可能未知，先按用户名查询确认，禁止自动重试。确认未创建后，重新获取验证码再提交。memberships 默认空，部门和角色须启用，非法归属返回 422。
          */
         post: operations["create_admin_user"];
         delete?: never;
@@ -68,6 +68,26 @@ export interface paths {
         patch: operations["change_own_password"];
         trace?: never;
     };
+    "/api/v1/admin-users/me/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询本人有效权限
+         * @description 当前会话可用。返回管理员标记和按权限码排序去重的有效权限，管理员拥有全部已注册权限。响应不缓存。
+         */
+        get: operations["get_my_permissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin-users/options": {
         parameters: {
             query?: never;
@@ -105,7 +125,80 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * 编辑账号资料及管理员身份
+         * @description 仅管理员。归属、编辑和启停共享目标账号的 version（1 至 4294967295）。提交当前版本，实际变更时版本加一，无变化时保持原版本。重复提交旧版本返回 409 VERSION_CONFLICT。并发冲突、超时或 503 后先重读账号详情，核对状态及版本后决定是否重新提交，禁止自动覆盖。至少提交一个编辑字段，省略保留原值，仅 email 可传 null 清空。memberships 完整替换，空数组清空，已有停用关系可保留或移除，禁止新增。
+         */
+        patch: operations["update_admin_user"];
+        trace?: never;
+    };
+    "/api/v1/admin-users/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 启用或停用账号
+         * @description 仅管理员。归属、编辑和启停共享目标账号的 version（1 至 4294967295）。提交当前版本，实际变更时版本加一，无变化时保持原版本。重复提交旧版本返回 409 VERSION_CONFLICT。并发冲突、超时或 503 后先重读账号详情，核对状态及版本后决定是否重新提交，禁止自动覆盖。status 为 0 停用、1 启用。停用使旧会话失效。
+         */
+        patch: operations["set_admin_user_status"];
+        trace?: never;
+    };
+    "/api/v1/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员分页查询部门
+         * @description 按 ID 升序分页，省略状态时包含停用项。
+         */
+        get: operations["list_departments"];
+        put?: never;
+        /**
+         * 创建部门
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。部门名称全局唯一，默认启用。
+         */
+        post: operations["create_department"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/departments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 管理员读取部门详情 */
+        get: operations["get_department"];
+        put?: never;
+        post?: never;
+        /**
+         * 删除部门
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，有角色或成员时不可删除。重复删除返回 404。
+         */
+        delete: operations["delete_department"];
+        options?: never;
+        head?: never;
+        /**
+         * 编辑或启停部门
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，实际变更加一。停用保留关联，恢复按当前关系生效。
+         */
+        patch: operations["update_department"];
         trace?: never;
     };
     "/api/v1/health/live": {
@@ -171,7 +264,7 @@ export interface paths {
         };
         /**
          * 分页查询医疗机构
-         * @description 所有有效管理员可查，默认包含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。
+         * @description 有查看权限即可，默认含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。
          */
         get: operations["list_medical_institutions"];
         put?: never;
@@ -215,7 +308,7 @@ export interface paths {
         };
         /**
          * 查询医疗机构全局统计
-         * @description 所有有效管理员可查。统计全部机构，不接受查询参数。无机构时三项均为 0。
+         * @description 管理员或有查看权限者可查。统计全部机构，不接受查询参数。无机构时三项均为 0。
          */
         get: operations["get_medical_institution_summary"];
         put?: never;
@@ -235,7 +328,7 @@ export interface paths {
         };
         /**
          * 查看医疗机构详情
-         * @description 有效管理员可查看完整电话，包括已停用机构。
+         * @description 有查看权限即可查看完整电话和备注，包括已停用机构。
          */
         get: operations["get_medical_institution"];
         put?: never;
@@ -413,13 +506,13 @@ export interface paths {
         };
         /**
          * 筛选导入批次
-         * @description 按创建时间和 ID 降序排列。声明日期范围按相交筛选，上传时间左闭右开。
+         * @description 按批次名筛选需 ods.view_records。按创建时间和 ID 降序排列。声明日期范围按相交筛选，上传时间左闭右开。
          */
         get: operations["list_ods_import_batches"];
         put?: never;
         /**
          * 创建批次并上传 Excel
-         * @description 同一管理员的相同幂等键和相同内容返回原受理结果。改变内容须换键。机构须启用，声明起日不得晚于止日。按机构和 SHA-256 对未作废原件查重。至少一份受理返回 202，按 task_id 查询导入进度。全部重复返回 409，无受理且包含无效文件返回 422。未配置存储时不受理，不读取或保存上传内容。
+         * @description 同一账号的相同幂等键和相同内容返回原受理结果。改变内容须换键。机构须启用，声明起日不得晚于止日。按机构和 SHA-256 对未作废原件查重。至少一份受理返回 202，按 task_id 查询导入进度。全部重复返回 409，无受理且包含无效文件返回 422。未配置存储时不受理，不读取或保存上传内容。
          */
         post: operations["create_ods_import_batch"];
         delete?: never;
@@ -528,6 +621,26 @@ export interface paths {
          * @description 等待或处理时可轮询，未知总量时仅展示已处理数，不推测百分比。
          */
         get: operations["get_ods_import_task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ods/institution-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 按用途查询机构选项
+         * @description upload 要求 ods.upload，仅含启用机构。filter 要求 ods.view，含停用机构。按 ID 降序，仅返回 ID 和名称。无需配置文件存储。示例：?purpose=filter&page=1&page_size=20。
+         */
+        get: operations["list_ods_institution_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -667,6 +780,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permissions/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员读取业务权限树
+         * @description 依次返回一级菜单、二级业务模块和操作权限。前两级的 key 仅用于展示和批量选择。角色授权只提交操作 code，同一角色须满足 requires 中的依赖。不包含系统管理。
+         */
+        get: operations["get_permission_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registration-captchas": {
         parameters: {
             query?: never;
@@ -681,6 +814,75 @@ export interface paths {
          * @description 校验可信来源。验证码仅绑定当前登录凭证，刷新后旧图失效。
          */
         post: operations["create_registration_captcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员分页查询角色
+         * @description 按 ID 升序分页，省略状态时包含停用项。
+         */
+        get: operations["list_roles"];
+        put?: never;
+        /**
+         * 创建角色
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。同部门名称唯一，初始权限默认为空，须包含前置项。
+         */
+        post: operations["create_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 管理员读取角色详情 */
+        get: operations["get_role"];
+        put?: never;
+        post?: never;
+        /**
+         * 删除角色
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，有成员时不可删除，删除后清理权限。重复删除返回 404。
+         */
+        delete: operations["delete_role"];
+        options?: never;
+        head?: never;
+        /**
+         * 编辑或启停角色
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，实际变更加一。停用保留关联，恢复按当前关系生效。
+         */
+        patch: operations["update_role"];
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 全量替换角色权限
+         * @description 仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。与角色编辑共享 version。空数组撤销全部，保存会清理失效项，缺前置权限返回 422。
+         */
+        put: operations["set_role_permissions"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -749,6 +951,28 @@ export interface components {
             /** Task Id */
             task_id: string;
         };
+        /** AccountChange */
+        AccountChange: {
+            /** Changed Fields */
+            changed_fields?: ("real_name" | "phone" | "email")[] | null;
+            /** Id */
+            id: string;
+            /** Is Admin */
+            is_admin?: boolean | null;
+            /** Status */
+            status?: number | null;
+        };
+        /** AdminDepartment */
+        AdminDepartment: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Roles */
+            roles: components["schemas"]["Affiliation"][];
+            /** Status */
+            status: number;
+        };
         /** AdminDetail */
         AdminDetail: {
             /**
@@ -760,10 +984,16 @@ export interface components {
             created_by: string | null;
             /** Created By Name */
             created_by_name: string | null;
+            /** Departments */
+            departments: components["schemas"]["Affiliation"][];
             /** Email */
             email: string | null;
             /** Id */
             id: string;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Memberships */
+            memberships: components["schemas"]["MembershipDetail"][];
             /**
              * Password Updated At
              * Format: date-time
@@ -782,6 +1012,26 @@ export interface components {
             updated_at: string;
             /** Username */
             username: string;
+            /** Version */
+            version: number;
+        };
+        /** AdminEdit */
+        AdminEdit: {
+            /** Email */
+            email?: string | null;
+            /** Is Admin */
+            is_admin?: boolean;
+            /**
+             * Memberships
+             * @description 省略保留，空数组清空，提供时完整替换
+             */
+            memberships?: components["schemas"]["Membership"][];
+            /** Phone */
+            phone?: string;
+            /** Real Name */
+            real_name?: string;
+            /** Version */
+            version: number;
         };
         /** AdminOption */
         AdminOption: {
@@ -807,6 +1057,28 @@ export interface components {
         AdminPage_AdminRow_: {
             /** Items */
             items: components["schemas"]["AdminRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminPage[DepartmentRow] */
+        AdminPage_DepartmentRow_: {
+            /** Items */
+            items: components["schemas"]["DepartmentRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminPage[RoleRow] */
+        AdminPage_RoleRow_: {
+            /** Items */
+            items: components["schemas"]["RoleRow"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -850,10 +1122,14 @@ export interface components {
             created_by: string | null;
             /** Created By Name */
             created_by_name: string | null;
+            /** Departments */
+            departments: components["schemas"]["AdminDepartment"][];
             /** Email */
             email: string | null;
             /** Id */
             id: string;
+            /** Is Admin */
+            is_admin: boolean;
             /** Phone */
             phone: string;
             /** Real Name */
@@ -862,10 +1138,31 @@ export interface components {
             status: number;
             /** Username */
             username: string;
+            /** Version */
+            version: number;
+        };
+        /** AdminStatus */
+        AdminStatus: {
+            /** Status */
+            status: number;
+            /** Version */
+            version: number;
+        };
+        /** Affiliation */
+        Affiliation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: number;
         };
         /** BatchDetail */
         BatchDetail: {
-            /** Batch Name */
+            /**
+             * Batch Name
+             * @description 仅有概况权限时为空
+             */
             batch_name: string | null;
             /** Batch No */
             batch_no: string;
@@ -919,7 +1216,10 @@ export interface components {
         };
         /** BatchRow */
         BatchRow: {
-            /** Batch Name */
+            /**
+             * Batch Name
+             * @description 仅有概况权限时为空
+             */
             batch_name: string | null;
             /** Batch No */
             batch_no: string;
@@ -1000,6 +1300,73 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * DepartmentCreate
+         * @example {
+         *       "name": "示例部门"
+         *     }
+         */
+        DepartmentCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @default 1
+             */
+            status: number;
+        };
+        /** DepartmentDetail */
+        DepartmentDetail: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Member Count */
+            member_count: number;
+            /** Name */
+            name: string;
+            /** Role Count */
+            role_count: number;
+            /** Status */
+            status: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** DepartmentRow */
+        DepartmentRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
         /** DictionaryEntry */
         DictionaryEntry: {
             /** Category */
@@ -1028,6 +1395,38 @@ export interface components {
             /** Unit */
             unit: string | null;
         };
+        /** DirectoryChange */
+        DirectoryChange: {
+            /** Added */
+            added?: string[] | null;
+            /** Changed Fields */
+            changed_fields?: ("name" | "description")[] | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /** Removed */
+            removed?: string[] | null;
+            /** Status */
+            status?: number | null;
+        };
+        /**
+         * DirectoryEdit
+         * @example {
+         *       "status": 0,
+         *       "version": 1
+         *     }
+         */
+        DirectoryEdit: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string;
+            /** Status */
+            status?: number;
+            /** Version */
+            version: number;
+        };
         /** DuplicateFile */
         DuplicateFile: {
             /** Existing Batch Id */
@@ -1053,6 +1452,13 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** FailureDetail */
+        FailureDetail: {
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+        };
         /** FileDetail */
         FileDetail: {
             /** @description 当前无法重新导入的原因 */
@@ -1074,7 +1480,10 @@ export interface components {
              * @description 上传原件的 SHA-256
              */
             file_hash: string;
-            /** File Name */
+            /**
+             * File Name
+             * @description 仅有概况权限时以文件 ID 代替原名
+             */
             file_name: string;
             /**
              * File Size
@@ -1147,7 +1556,10 @@ export interface components {
              * @description 未解决的失败行位置数，不包含质量提示
              */
             failed_rows: number;
-            /** File Name */
+            /**
+             * File Name
+             * @description 仅有概况权限时以文件 ID 代替原名
+             */
             file_name: string;
             /**
              * File Size
@@ -1582,6 +1994,7 @@ export interface components {
         };
         /** LogDetail */
         LogDetail: {
+            account?: components["schemas"]["AccountChange"] | null;
             /** Action */
             action: string;
             /**
@@ -1589,13 +2002,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            details: components["schemas"]["CreatedAdmin"] | null;
+            /**
+             * Details
+             * @description 开户成功快照或失败原因。历史失败可能为空。
+             */
+            details: components["schemas"]["CreatedAdmin"] | components["schemas"]["FailureDetail"] | null;
+            directory?: components["schemas"]["DirectoryChange"] | null;
             /** Id */
             id: string;
             /** @description 机构操作提交时的身份与名称 */
             institution?: components["schemas"]["InstitutionSnapshot"] | null;
             /** Ip Address */
             ip_address: string | null;
+            membership?: components["schemas"]["MembershipChange"] | null;
             /** Module */
             module: string;
             /** Operator Id */
@@ -1695,6 +2114,37 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** Membership */
+        Membership: {
+            /** Department Id */
+            department_id: string;
+            /** Role Ids */
+            role_ids: string[];
+        };
+        /** MembershipChange */
+        MembershipChange: {
+            /** Added Departments */
+            added_departments: string[];
+            /** Added Roles */
+            added_roles: string[];
+            /** Id */
+            id: string;
+            /** Removed Departments */
+            removed_departments: string[];
+            /** Removed Roles */
+            removed_roles: string[];
+        };
+        /** MembershipDetail */
+        MembershipDetail: {
+            /** Department Id */
+            department_id: string;
+            /** Department Name */
+            department_name: string;
+            /** Roles */
+            roles: components["schemas"]["Affiliation"][];
+            /** Status */
+            status: number;
+        };
         /** ModuleCount */
         ModuleCount: {
             /**
@@ -1706,6 +2156,13 @@ export interface components {
             module: string;
             /** Module Name */
             module_name: string;
+        };
+        /** MyPermissions */
+        MyPermissions: {
+            /** Is Admin */
+            is_admin: boolean;
+            /** Permissions */
+            permissions: string[];
         };
         /** OdsColumn */
         OdsColumn: {
@@ -1720,6 +2177,13 @@ export interface components {
             dictionary_row_no?: number | null;
             /** Field Name */
             field_name: string | null;
+        };
+        /** OdsInstitutionOption */
+        OdsInstitutionOption: {
+            /** Id */
+            id: string;
+            /** Institution Name */
+            institution_name: string;
         };
         /** OdsPage[BatchRow] */
         OdsPage_BatchRow_: {
@@ -1769,6 +2233,17 @@ export interface components {
         OdsPage_ImportTask_: {
             /** Items */
             items: components["schemas"]["ImportTask"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** OdsPage[OdsInstitutionOption] */
+        OdsPage_OdsInstitutionOption_: {
+            /** Items */
+            items: components["schemas"]["OdsInstitutionOption"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -1916,6 +2391,49 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * PermissionEdit
+         * @example {
+         *       "permission_codes": [
+         *         "ods.view",
+         *         "ods.upload"
+         *       ],
+         *       "version": 1
+         *     }
+         */
+        PermissionEdit: {
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Version */
+            version: number;
+        };
+        /** PermissionGroup */
+        PermissionGroup: {
+            /** Children */
+            children: components["schemas"]["PermissionLeaf"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /** PermissionLeaf */
+        PermissionLeaf: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Requires */
+            requires: string[];
+        };
+        /** PermissionMenu */
+        PermissionMenu: {
+            /** Children */
+            children: components["schemas"]["PermissionGroup"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
         /** RawRow */
         RawRow: {
             /** Id */
@@ -2008,6 +2526,16 @@ export interface components {
              */
             email?: string | null;
             /**
+             * Is Admin
+             * @default false
+             */
+            is_admin: boolean;
+            /**
+             * Memberships
+             * @description 初始部门和角色，省略为空
+             */
+            memberships?: components["schemas"]["Membership"][];
+            /**
              * Phone
              * @description 中国大陆 11 位手机号
              */
@@ -2037,6 +2565,88 @@ export interface components {
              */
             result: "REJECTED";
         };
+        /**
+         * RoleCreate
+         * @example {
+         *       "department_id": "1",
+         *       "name": "示例角色",
+         *       "permission_codes": [
+         *         "ods.view"
+         *       ]
+         *     }
+         */
+        RoleCreate: {
+            /** Department Id */
+            department_id: string;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Permission Codes */
+            permission_codes?: string[];
+            /**
+             * Status
+             * @default 1
+             */
+            status: number;
+        };
+        /** RoleDetail */
+        RoleDetail: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Department Id */
+            department_id: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Invalid Permission Codes
+             * @description 已失效，下一次保存完整权限集合时清理
+             */
+            invalid_permission_codes: string[];
+            /** Name */
+            name: string;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Status */
+            status: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** RoleRow */
+        RoleRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Department Id */
+            department_id: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
         /** SheetDetail */
         SheetDetail: {
             /**
@@ -2065,7 +2675,10 @@ export interface components {
             id: string;
             /** Scan Complete */
             scan_complete: boolean;
-            /** Sheet Name */
+            /**
+             * Sheet Name
+             * @description 仅有概况权限时以序号代替原名
+             */
             sheet_name: string;
             /** Sheet No */
             sheet_no: number;
@@ -2106,7 +2719,10 @@ export interface components {
             id: string;
             /** Scan Complete */
             scan_complete: boolean;
-            /** Sheet Name */
+            /**
+             * Sheet Name
+             * @description 仅有概况权限时以序号代替原名
+             */
             sheet_name: string;
             /** Sheet No */
             sheet_no: number;
@@ -2168,6 +2784,32 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[AdminPage[DepartmentRow]] */
+        Success_AdminPage_DepartmentRow__: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["AdminPage_DepartmentRow_"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[AdminPage[RoleRow]] */
+        Success_AdminPage_RoleRow__: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["AdminPage_RoleRow_"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[AdminProfile] */
         Success_AdminProfile_: {
             /**
@@ -2215,6 +2857,19 @@ export interface components {
              */
             code: "SUCCESS";
             data: components["schemas"]["CreatedUser"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[DepartmentDetail] */
+        Success_DepartmentDetail_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["DepartmentDetail"];
             /** Message */
             message: string;
             /** Request Id */
@@ -2376,6 +3031,19 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[MyPermissions] */
+        Success_MyPermissions_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["MyPermissions"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[OdsPage[BatchRow]] */
         Success_OdsPage_BatchRow__: {
             /**
@@ -2441,6 +3109,19 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[OdsPage[OdsInstitutionOption]] */
+        Success_OdsPage_OdsInstitutionOption__: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["OdsPage_OdsInstitutionOption_"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[OdsPage[SheetRow]] */
         Success_OdsPage_SheetRow__: {
             /**
@@ -2493,6 +3174,19 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[RoleDetail] */
+        Success_RoleDetail_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["RoleDetail"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[SheetDetail] */
         Success_SheetDetail_: {
             /**
@@ -2528,6 +3222,20 @@ export interface components {
             code: "SUCCESS";
             /** Data */
             data: components["schemas"]["OperationDefinition"][];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[list[PermissionMenu]] */
+        Success_list_PermissionMenu__: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            /** Data */
+            data: components["schemas"]["PermissionMenu"][];
             /** Message */
             message: string;
             /** Request Id */
@@ -2602,6 +3310,9 @@ export interface operations {
                 page_size?: number;
                 /** @description 0 禁用，1 启用，省略时不限状态 */
                 status?: number | null;
+                department_id?: string | null;
+                role_id?: string | null;
+                is_admin?: boolean | null;
                 /** @description 用户名包含，忽略大小写 */
                 username?: string | null;
                 /** @description 姓名包含 */
@@ -2630,11 +3341,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "items": [
+                     *           {
+                     *             "created_at": "2026-01-01T00:00:00Z",
+                     *             "created_by": "1",
+                     *             "created_by_name": "示例管理员",
+                     *             "departments": [
+                     *               {
+                     *                 "id": "1",
+                     *                 "name": "示例部门",
+                     *                 "roles": [
+                     *                   {
+                     *                     "id": "10",
+                     *                     "name": "查看概况",
+                     *                     "status": 1
+                     *                   },
+                     *                   {
+                     *                     "id": "11",
+                     *                     "name": "历史角色",
+                     *                     "status": 0
+                     *                   }
+                     *                 ],
+                     *                 "status": 1
+                     *               }
+                     *             ],
+                     *             "email": "demo@example.test",
+                     *             "id": "11",
+                     *             "is_admin": false,
+                     *             "phone": "13900000000",
+                     *             "real_name": "示例成员",
+                     *             "status": 1,
+                     *             "username": "demo_member",
+                     *             "version": 2
+                     *           }
+                     *         ],
+                     *         "page": 1,
+                     *         "page_size": 10,
+                     *         "total": 1
+                     *       },
+                     *       "message": "查询成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Success_AdminPage_AdminRow__"];
                 };
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2683,6 +3449,24 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "captcha_code": "ab123",
+                 *       "captcha_id": "00000000-0000-4000-8000-000000000001",
+                 *       "is_admin": false,
+                 *       "memberships": [
+                 *         {
+                 *           "department_id": "1",
+                 *           "role_ids": [
+                 *             "10"
+                 *           ]
+                 *         }
+                 *       ],
+                 *       "phone": "13900000000",
+                 *       "real_name": "示例用户",
+                 *       "username": "demo_user"
+                 *     }
+                 */
                 "application/json": components["schemas"]["Registration"];
             };
         };
@@ -2714,7 +3498,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2871,7 +3655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源、CSRF 或当前密码校验失败 */
+            /** @description AUTH_ORIGIN_FORBIDDEN、AUTH_CSRF_INVALID 或 CURRENT_PASSWORD_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2929,6 +3713,62 @@ export interface operations {
             };
         };
     };
+    get_my_permissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_MyPermissions_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 账号服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_admin_user_options: {
         parameters: {
             query?: {
@@ -2956,6 +3796,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3009,11 +3858,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "created_at": "2026-01-01T00:00:00Z",
+                     *         "created_by": "1",
+                     *         "created_by_name": "示例管理员",
+                     *         "departments": [
+                     *           {
+                     *             "id": "1",
+                     *             "name": "示例部门",
+                     *             "status": 1
+                     *           }
+                     *         ],
+                     *         "email": "demo@example.test",
+                     *         "id": "11",
+                     *         "is_admin": false,
+                     *         "memberships": [
+                     *           {
+                     *             "department_id": "1",
+                     *             "department_name": "示例部门",
+                     *             "roles": [
+                     *               {
+                     *                 "id": "10",
+                     *                 "name": "查看概况",
+                     *                 "status": 1
+                     *               },
+                     *               {
+                     *                 "id": "11",
+                     *                 "name": "历史角色",
+                     *                 "status": 0
+                     *               }
+                     *             ],
+                     *             "status": 1
+                     *           }
+                     *         ],
+                     *         "password_updated_at": "2026-01-01T00:00:00Z",
+                     *         "phone": "13900000000",
+                     *         "real_name": "示例成员",
+                     *         "status": 1,
+                     *         "updated_at": "2026-01-01T00:00:00Z",
+                     *         "username": "demo_member",
+                     *         "version": 2
+                     *       },
+                     *       "message": "查询成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Success_AdminDetail_"];
                 };
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3049,6 +3955,676 @@ export interface operations {
                 };
             };
             /** @description 账号服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_admin_user: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前登录凭证对应的 csrf_token */
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "is_admin": false,
+                 *       "memberships": [
+                 *         {
+                 *           "department_id": "1",
+                 *           "role_ids": [
+                 *             "10"
+                 *           ]
+                 *         }
+                 *       ],
+                 *       "version": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["AdminEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_AdminDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 账号不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本冲突、账号保护、联系方式重复或并发写入冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 账号请求过于频繁 */
+            429: {
+                headers: {
+                    /** @description 建议等待秒数 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_admin_user_status: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前登录凭证对应的 csrf_token */
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "status": 0,
+                 *       "version": 2
+                 *     }
+                 */
+                "application/json": components["schemas"]["AdminStatus"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_AdminDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 账号不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本冲突、账号保护、联系方式重复或并发写入冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 账号请求过于频繁 */
+            429: {
+                headers: {
+                    /** @description 建议等待秒数 */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_departments: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "items": [
+                     *           {
+                     *             "created_at": "2026-01-01T00:00:00Z",
+                     *             "description": "管理部门",
+                     *             "id": "1",
+                     *             "name": "示例部门",
+                     *             "status": 1,
+                     *             "updated_at": "2026-01-01T00:00:00Z",
+                     *             "version": 1
+                     *           }
+                     *         ],
+                     *         "page": 1,
+                     *         "page_size": 20,
+                     *         "total": 1
+                     *       },
+                     *       "message": "操作成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_AdminPage_DepartmentRow__"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_department: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_DepartmentDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "created_at": "2026-01-01T00:00:00Z",
+                     *         "description": "管理部门",
+                     *         "id": "1",
+                     *         "member_count": 0,
+                     *         "name": "示例部门",
+                     *         "role_count": 1,
+                     *         "status": 1,
+                     *         "updated_at": "2026-01-01T00:00:00Z",
+                     *         "version": 1
+                     *       },
+                     *       "message": "操作成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_DepartmentDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_department: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_department: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_DepartmentDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3164,7 +4740,7 @@ export interface operations {
                     "application/json": components["schemas"]["Success_CaptchaImage_"];
                 };
             };
-            /** @description 不可信来源 */
+            /** @description 不可信来源 AUTH_ORIGIN_FORBIDDEN */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3251,6 +4827,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -3314,7 +4899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3388,6 +4973,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 机构编码已用尽 */
             409: {
                 headers: {
@@ -3453,6 +5047,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -3504,6 +5107,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3585,7 +5197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3677,7 +5289,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3728,7 +5340,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
+                /** @description 提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
                 "X-ODS-Patient-No"?: string | null;
             };
             path: {
@@ -3749,6 +5361,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3819,6 +5440,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3898,7 +5528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 请求来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3988,7 +5618,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 请求来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4076,6 +5706,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 资源不存在 */
             404: {
                 headers: {
@@ -4139,6 +5778,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4220,7 +5868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 请求来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4318,6 +5966,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -4399,7 +6056,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 请求来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4484,6 +6141,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 资源不存在 */
             404: {
                 headers: {
@@ -4547,6 +6213,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4628,7 +6303,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 请求来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4722,6 +6397,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -4773,6 +6457,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4847,6 +6540,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 资源不存在 */
             404: {
                 headers: {
@@ -4885,6 +6587,94 @@ export interface operations {
             };
         };
     };
+    list_ods_institution_options: {
+        parameters: {
+            query: {
+                page?: number;
+                page_size?: number;
+                purpose: "upload" | "filter";
+                institution_name?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "items": [
+                     *           {
+                     *             "id": "1",
+                     *             "institution_name": "示例机构"
+                     *           }
+                     *         ],
+                     *         "page": 1,
+                     *         "page_size": 20,
+                     *         "total": 1
+                     *       },
+                     *       "message": "查询成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_OdsPage_OdsInstitutionOption__"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证或机构查询服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_ods_sheet: {
         parameters: {
             query?: never;
@@ -4907,6 +6697,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4963,7 +6762,7 @@ export interface operations {
                 column_nos?: number[] | null;
             };
             header?: {
-                /** @description 脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
+                /** @description 提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。 */
                 "X-ODS-Patient-No"?: string | null;
                 /** @description 患者模式下当前文件 ID */
                 "X-ODS-File-Id"?: string | null;
@@ -4986,6 +6785,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5067,6 +6875,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -5136,6 +6953,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -5185,6 +7011,15 @@ export interface operations {
             };
             /** @description 请重新登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5259,6 +7094,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 参数校验失败 */
             422: {
                 headers: {
@@ -5317,6 +7161,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 无权访问（AUTH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 日志不存在或不可见 */
             404: {
                 headers: {
@@ -5345,6 +7198,155 @@ export interface operations {
                 };
             };
             /** @description 服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_permission_tree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": [
+                     *         {
+                     *           "children": [
+                     *             {
+                     *               "children": [
+                     *                 {
+                     *                   "code": "medical_institutions.view",
+                     *                   "name": "查看机构",
+                     *                   "requires": []
+                     *                 },
+                     *                 {
+                     *                   "code": "medical_institutions.create",
+                     *                   "name": "新增机构",
+                     *                   "requires": []
+                     *                 },
+                     *                 {
+                     *                   "code": "medical_institutions.update",
+                     *                   "name": "编辑机构",
+                     *                   "requires": [
+                     *                     "medical_institutions.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "medical_institutions.change_status",
+                     *                   "name": "变更机构状态",
+                     *                   "requires": [
+                     *                     "medical_institutions.view"
+                     *                   ]
+                     *                 }
+                     *               ],
+                     *               "key": "medical_institutions",
+                     *               "name": "医疗机构"
+                     *             },
+                     *             {
+                     *               "children": [
+                     *                 {
+                     *                   "code": "ods.view",
+                     *                   "name": "查看概况",
+                     *                   "requires": []
+                     *                 },
+                     *                 {
+                     *                   "code": "ods.view_records",
+                     *                   "name": "查看原始数据",
+                     *                   "requires": [
+                     *                     "ods.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "ods.upload",
+                     *                   "name": "上传文件",
+                     *                   "requires": [
+                     *                     "ods.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "ods.reprocess",
+                     *                   "name": "重新处理",
+                     *                   "requires": [
+                     *                     "ods.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "ods.void",
+                     *                   "name": "作废",
+                     *                   "requires": [
+                     *                     "ods.view"
+                     *                   ]
+                     *                 }
+                     *               ],
+                     *               "key": "ods",
+                     *               "name": "原始数据管理"
+                     *             }
+                     *           ],
+                     *           "key": "data_center",
+                     *           "name": "数据中心"
+                     *         }
+                     *       ],
+                     *       "message": "操作成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_list_PermissionMenu__"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5385,7 +7387,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description 无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5424,6 +7426,555 @@ export interface operations {
                 };
             };
             /** @description 认证服务暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_roles: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: number | null;
+                department_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "items": [
+                     *           {
+                     *             "created_at": "2026-01-01T00:00:00Z",
+                     *             "department_id": "1",
+                     *             "description": "查看概况",
+                     *             "id": "1",
+                     *             "name": "示例角色",
+                     *             "status": 1,
+                     *             "updated_at": "2026-01-01T00:00:00Z",
+                     *             "version": 1
+                     *           }
+                     *         ],
+                     *         "page": 1,
+                     *         "page_size": 20,
+                     *         "total": 1
+                     *       },
+                     *       "message": "操作成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_AdminPage_RoleRow__"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_role: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_RoleDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "SUCCESS",
+                     *       "data": {
+                     *         "created_at": "2026-01-01T00:00:00Z",
+                     *         "department_id": "1",
+                     *         "description": "查看概况",
+                     *         "id": "1",
+                     *         "invalid_permission_codes": [],
+                     *         "name": "示例角色",
+                     *         "permission_codes": [
+                     *           "ods.view"
+                     *         ],
+                     *         "status": 1,
+                     *         "updated_at": "2026-01-01T00:00:00Z",
+                     *         "version": 1
+                     *       },
+                     *       "message": "操作成功",
+                     *       "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Success_RoleDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_role: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_role: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_RoleDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_role_permissions: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_RoleDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 仅管理员，写入还要求可信来源和有效 CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 部门或角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 名称重复、关联占用、版本或并发冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务不可用，请重新查询结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5476,7 +8027,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description 来源不可信 */
+            /** @description 来源不可信 AUTH_ORIGIN_FORBIDDEN */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5601,7 +8152,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 来源或 CSRF 校验失败 */
+            /** @description AUTH_ORIGIN_FORBIDDEN 或 AUTH_CSRF_INVALID */
             403: {
                 headers: {
                     [name: string]: unknown;

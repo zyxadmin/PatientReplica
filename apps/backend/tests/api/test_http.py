@@ -99,6 +99,12 @@ async def test_validation_contract_and_production_routes(application, client):
         "#/components/schemas/ErrorResponse"
     )
     assert set(create_app().openapi()["paths"]) == {
+        "/api/v1/departments",
+        "/api/v1/departments/{id}",
+        "/api/v1/roles",
+        "/api/v1/roles/{id}",
+        "/api/v1/permissions/tree",
+        "/api/v1/roles/{id}/permissions",
         "/api/v1/health/live",
         "/api/v1/health/ready",
         "/api/v1/login-captchas",
@@ -108,7 +114,9 @@ async def test_validation_contract_and_production_routes(application, client):
         "/api/v1/admin-users",
         "/api/v1/admin-users/options",
         "/api/v1/admin-users/me",
+        "/api/v1/admin-users/me/permissions",
         "/api/v1/admin-users/{id}",
+        "/api/v1/admin-users/{id}/status",
         "/api/v1/admin-users/me/password",
         "/api/v1/operation-logs",
         "/api/v1/operation-logs/definitions",
@@ -119,6 +127,7 @@ async def test_validation_contract_and_production_routes(application, client):
         "/api/v1/medical-institutions/summary",
         "/api/v1/medical-institutions/{id}",
         "/api/v1/medical-institutions/{id}/status",
+        "/api/v1/ods/institution-options",
         "/api/v1/ods/summary",
         "/api/v1/ods/import-batches",
         "/api/v1/ods/import-batches/{batch_id}",

@@ -1,7 +1,17 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, CursorResult, RowMapping, Select, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    RowMapping,
+    Select,
+    func,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -9,6 +19,7 @@ from sqlalchemy.orm import aliased
 from app.modules.admin_users.identity import normalize_username
 from app.modules.admin_users.model import AdminUser
 from app.modules.admin_users.schema import AdminQuery, OptionQuery
+from app.modules.rbac.model import UserDepartment, UserRole
 
 
 async def get_by_username(session: AsyncSession, username: str) -> AdminUser | None:
@@ -25,16 +36,30 @@ async def get_by_id(session: AsyncSession, user_id: int) -> AdminUser | None:
     return await session.get(AdminUser, user_id)
 
 
-async def lock_creator(session: AsyncSession, user_id: int, version: int) -> str | None:
-    # Keep the creator valid through the insert and commit.
-    query = (
-        select(AdminUser.real_name)
-        .where(
-            AdminUser.id == user_id, AdminUser.status == 1, AdminUser.password_version == version
-        )
+async def lock_active_admins(session: AsyncSession) -> list[int]:
+    statement = (
+        select(AdminUser.id)
+        .with_hint(AdminUser, "FORCE INDEX (ix_admin_users_active_admin)", dialect_name="mysql")
+        .where(AdminUser.is_admin == true(), AdminUser.status == 1)
+        .order_by(AdminUser.id)
         .with_for_update()
     )
-    return (await session.scalars(query)).one_or_none()
+    return list(await session.scalars(statement))
+
+
+async def lock_accounts(session: AsyncSession, ids: set[int]) -> dict[int, AdminUser]:
+    # Point reads avoid a table scan locking unrelated accounts on small tables.
+    accounts = {}
+    for uid in sorted(ids):
+        account = await session.scalar(
+            select(AdminUser)
+            .where(AdminUser.id == uid)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if account is not None:
+            accounts[uid] = account
+    return accounts
 
 
 async def add(session: AsyncSession, account: AdminUser) -> int:
@@ -86,6 +111,8 @@ _creator = aliased(AdminUser, name="creator")
 _options = (AdminUser.id, AdminUser.username, AdminUser.real_name)
 _summary = (
     *_options,
+    AdminUser.is_admin,
+    AdminUser.version,
     AdminUser.phone,
     AdminUser.email,
     AdminUser.status,
@@ -109,6 +136,24 @@ def _filters(query: AdminQuery | OptionQuery) -> list[ColumnElement[bool]]:
                 )
             )
         return conditions
+    if query.role_id:
+        matching = select(UserRole.user_id).where(
+            UserRole.user_id == AdminUser.id, UserRole.role_id == int(query.role_id)
+        )
+        if query.department_id:
+            matching = matching.where(UserRole.department_id == int(query.department_id))
+        conditions.append(matching.exists())
+    elif query.department_id:
+        conditions.append(
+            select(UserDepartment.user_id)
+            .where(
+                UserDepartment.user_id == AdminUser.id,
+                UserDepartment.department_id == int(query.department_id),
+            )
+            .exists()
+        )
+    if query.is_admin is not None:
+        conditions.append(AdminUser.is_admin == query.is_admin)
     if query.username:
         conditions.append(func.locate(query.username.lower(), AdminUser.username) > 0)
     if query.real_name:

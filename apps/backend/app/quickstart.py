@@ -182,7 +182,7 @@ async def matches(password: str) -> bool:
             encoded = await conn.scalar(
                 text(
                     "SELECT password_hash FROM admin_users "
-                    "WHERE username='zyx_admin' AND status=1 AND password_version=1"
+                    "WHERE username='zyx_admin' AND is_admin=1 AND status=1 AND password_version=1"
                 )
             )
         return isinstance(encoded, str) and verify_password(password, encoded)

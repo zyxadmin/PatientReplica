@@ -322,7 +322,17 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ..\..\packages\contracts\admin-api\o
 
 `uv run --locked alembic heads` 可以离线查看版本头。首个版本 `20261217_01` 创建 `admin_users`，不插入账号。ORM 映射由 `migrations/env.py` 加载。登录和开户需要已有启用账号，不开放匿名初始化。
 
-升级前确认目标库、当前版本、备份和恢复方式。若已有同名表，先核对实际结构和数据，禁止直接覆盖或跳过版本。MySQL DDL 失败后需检查已执行的语句和版本状态。经授权操作目标库时用 `uv run --locked alembic upgrade head` 升级，再用 `uv run --locked alembic current` 和 `uv run --locked alembic check` 核对。应用启动不会自动执行迁移。
+升级前确认目标库、当前版本、备份和恢复方式。若已有同名表，先核对实际结构和数据，禁止直接覆盖或跳过版本。应用启动不会自动执行迁移。
+
+### RBAC 首次迁移
+
+以下操作须获得目标库授权。当前管理接口已使用 RBAC。首次迁移会改变历史账号的权限，须在恢复写入前核对管理员身份。下方 `uv` 命令仅适用于已配置并确认目标库的后端环境。使用 `start-local.ps1` 的开发库请按[已有账号首次升级 RBAC](../../deploy/README.md#已有账号首次升级-rbac)操作。
+
+- 全新空库使用 `uv run --locked alembic upgrade head`。迁移不代建账号，沿用本地显式初始化，首人拥有管理员身份。非空库不能用初始化入口补建管理员。
+- 旧库先停止所有写入、验证备份可恢复、记录执行人、库名、当前版本、历史账号数和经确认的唯一启用账号 ID。S1 升级起点为 `20261221_01`，更早的库先单独评估前序迁移。用 `uv run --locked alembic -x rbac_admin_id=<已确认的十进制ID> upgrade head`，先把整个占位符替换成 ID。当前本地脚本的 migrate 没有传入 ID，不能用于已有账号的首次 RBAC 升级。缺少或重复指定、目标不存在或已停用时拒绝。禁止离线生成绕过预检的 RBAC SQL。
+- `20261222_01` 在 RBAC DDL 前预检，再扩展 admin_users，新增部门、角色和三张关系表。MySQL DDL 隐式提交，可能持有元数据锁。若部分完成而版本未写入，保持停写，核对现场并恢复已验证备份后重试，禁止直接 stamp 或覆盖同名表。
+- `20261222_02` 在事务中重新检查账号并授予管理员身份。若停在结构版本，保持服务关闭，核实状态后用同一指定 ID 重试。完成后重跑 head 不改变现有授权。只允许在用户与 RBAC 表均为空的隔离环境在线降级。非空库需保留数据向前修复或经授权从备份恢复。
+- 用 `uv run --locked alembic current` 和 `uv run --locked alembic check` 核对。记录迁移结果、管理员数量和目标 ID，核对历史凭证、创建人、业务关联和日志完整，严禁输出凭证原值。首次非空升级仅指定账号为管理员，其他历史账号无角色。旧程序不识别此权限边界。
 
 降级删除表，只允许在停写且确认空表的隔离库验证。迁移拒绝离线生成删表 SQL 或删除非空账号表。存在账号时保留数据并向前修复。`tests/integration/test_admin_users.py` 验证升级、降级、再次升级、约束竞争和查询。`test_account_collision.py` 另用临时容器检查同名表、数据和版本保护。
 
@@ -334,7 +344,11 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ..\..\packages\contracts\admin-api\o
 
 登录、有效身份主动退出、开户、本人改密及医疗机构变更由业务层显式记录成功事件。开户详情只有新账号 id、username、real_name。凭证失效时清 Cookie、验证码和查询不计入。无法核实退出身份时仍按原 HTTP 合同处理。created_at 为业务事件时间，异步落库后才可查。IP 为后端可信地址，开发代理、回环和无法识别来源时可能为 null。历史姓名取事件快照。
 
-医疗机构模块编码为 `medical_institutions`，登记 `.create` 新增、`.update` 编辑、`.enable` 启用和 `.disable` 停用。只在事务成功且资料或状态发生变化后投递一次。重复设为相同状态、同值编辑、预览、查询、失败和回滚都不记录。事件只保留操作当时的机构 ID、编码、名称。日志详情接口的 `institution` 字段返回 `id`、`institution_code`、`institution_name`，开户专用的 `details` 在机构事件中为 null。列表和汇总不包含机构快照。
+账号资料编辑、授予或撤销管理员身份、启用或停用账号成功后，日志详情的 `account` 包含被操作账号的 `id`，并按操作返回 `changed_fields`、`is_admin` 或 `status`。历史失败记录也可能带有 `account`。此时只能据此识别操作对象，不能把尝试修改的值当作已生效的状态。
+
+医疗机构模块编码为 `medical_institutions`，登记 `.create` 新增、`.update` 编辑、`.enable` 启用和 `.disable` 停用。新增、资料变更或状态变化在事务提交后投递成功事件。同值编辑、重复设置相同状态、预览和查询不产生成功事件。成功日志详情的 `institution` 返回操作当时的 `id`、`institution_code`、`institution_name`，`details` 为 `null`。列表和汇总不包含机构快照。
+
+对已核实操作人且能确定操作类型的机构写入，明确拒绝或事务回滚后会尝试投递失败事件。新失败记录的 `success` 为 `false`，`details` 包含 `error_code` 和 `error_message`。历史记录的 `details` 可能为 `null`。无法确认事务是否已提交时只记录 `operation_commit_unknown` 告警，需按请求 ID 核对实际结果。提交后发生响应错误也不会将成功操作改记为失败。
 
 沿用原异步投递机制，日志故障不回滚已提交的机构操作，失败时可能漏记。切换版本时先更新识别新操作的日志读取端和独立日志 Worker，再开放机构写入。旧 Worker 会拒收新事件。已存在新事件时，回退须保留相应事件解析和历史查询能力。
 
@@ -377,7 +391,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ..\..\packages\contracts\admin-api\o
 
 ## 当前版本安装测试
 
-从完整 Git 工作副本的 `apps/backend` 目录执行。只核对版本链时执行 `uv run --locked pytest tests/integration/test_release_install.py::test_release_revision`。当前唯一迁移头为 `20261221_01`，直接前序为 `20261218_03`。
+从完整 Git 工作副本的 `apps/backend` 目录执行。只核对版本链时执行 `uv run --locked pytest tests/integration/test_release_install.py::test_release_revision`。当前唯一迁移头为 `20261222_02`，直接前序为 `20261222_01`。
 
 完整测试需要 Windows、PowerShell 7.7+、Git、uv 和 Docker Desktop 的 `desktop-linux` 本机上下文。先确认可以创建并清理临时容器、镜像和卷，在新终端执行以下命令。不要设置 `DOCKER_HOST`，无需提供数据库凭据或 Excel。
 
@@ -390,7 +404,7 @@ try {
 }
 ```
 
-根 Compose 和本地开发脚本分别使用随机项目。先验证默认端口，在根 Compose 临时副本中只改为动态回环端口，保留原 Host 和 Origin。检查空库首启、管理员、服务健康和保卷重建。仅在本次项目的空 ODS 库中回退到前序版本，检查启动被拒且表结构和管理员保持原样。根 Compose 还对比 API 在线契约与仓库 JSON，并通过 Nginx 检查页面、患者追溯脚本、验证码和未登录响应。
+根 Compose 和本地开发脚本分别使用随机项目。先验证默认端口，在根 Compose 临时副本中只改为动态回环端口，保留原 Host 和 Origin。检查空库首启、管理员、服务健康和保卷重建。仅在临时项目停写后模拟结构已建但管理员身份尚未授予的版本，检查启动被拒且表结构、版本和账号保持原样。实际空库降级和非空拒绝由 tests/integration/rbac/test_schema_lifecycle.py 验证。根 Compose 还对比 API 在线契约与仓库 JSON，并通过 Nginx 检查页面、患者追溯脚本、验证码和未登录响应。
 
 另在 `apps/admin-web` 使用已安装的依赖运行 `pnpm api:check` 和 `pnpm typecheck`，检查工作树中的生成类型。历史专项 `PR_TEST_FIRST_ADMIN=1` 对应 `test_local_first_admin.py`，`PR_TEST_QUICKSTART=1` 对应 `test_quickstart.py`，均包含将 `20261218_03` 作为首启目标的断言。前端 `tests/ods5b/run.ts` 固定旧契约 `8AD5798D…C1C0A7D`。这些入口仅适合在对应历史基线上复现，当前安装测试不覆盖其全部故障注入和大文件场景。
 

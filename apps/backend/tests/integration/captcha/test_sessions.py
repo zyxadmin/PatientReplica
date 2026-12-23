@@ -163,9 +163,10 @@ async def env(migrated, instance, redis_db, keys, monkeypatch):
             await db.execute(
                 text("""
                 INSERT INTO admin_users(id, username, real_name, phone, email,
-                    password_hash, password_version, created_at, updated_at, password_updated_at)
+                    password_hash, password_version, is_admin,
+                    created_at, updated_at, password_updated_at)
                 VALUES (:id, 'tester', '测试人员', '13900000001', 'test@example.org',
-                    :password, 7, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                    :password, 7, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
             """),
                 {"id": int(USER_ID), "password": PasswordHasher().hash(PASSWORD)},
             )
@@ -261,7 +262,8 @@ async def test_login_identity_logout_and_second_device(env, capsys):
             {"X-CSRF-Token": data2["csrf_token"]},
             csrf | {"Origin": "https://bad.test"},
         ):
-            error(await c.delete(CURRENT, headers=headers), 403, "AUTH_FORBIDDEN")
+            expected = "AUTH_ORIGIN_FORBIDDEN" if "Origin" in headers else "AUTH_CSRF_INVALID"
+            error(await c.delete(CURRENT, headers=headers), 403, expected)
             assert c.cookies[SESSION] == raw
         env.clock[0] += 28800 - 1
         response = await c.get(CURRENT)
@@ -271,7 +273,7 @@ async def test_login_identity_logout_and_second_device(env, capsys):
         assert SESSION not in c.cookies and "max-age=0" in result.headers["set-cookie"].lower()
         untrusted = {"Origin": "https://bad.test"}
         denied = await c.delete(CURRENT, headers=untrusted)
-        error(denied, 403, "AUTH_FORBIDDEN")
+        error(denied, 403, "AUTH_ORIGIN_FORBIDDEN")
         assert "set-cookie" not in denied.headers
         repeated = await c.delete(CURRENT)
         check(repeated, 204)
@@ -285,7 +287,7 @@ async def test_login_identity_logout_and_second_device(env, capsys):
         assert identity(await c.get(CURRENT, headers={"Cookie": SESSION + "=" + raw})) == data
         env.clock[0] += 1
         denied = await other.delete(CURRENT, headers=untrusted)
-        error(denied, 403, "AUTH_FORBIDDEN")
+        error(denied, 403, "AUTH_ORIGIN_FORBIDDEN")
         assert "set-cookie" not in denied.headers and other.cookies[SESSION] == raw2
         error(
             await c.get(CURRENT, headers={"Cookie": SESSION + "=" + raw2}), 401, "AUTH_UNAUTHORIZED"
@@ -423,13 +425,13 @@ async def test_input_and_source_rejected_before_consumption(env):
     error(
         await c.post(LOGIN, json=valid, headers={"Origin": "https://evil.test"}),
         403,
-        "AUTH_FORBIDDEN",
+        "AUTH_ORIGIN_FORBIDDEN",
     )
     del c.headers["Origin"]
     error(
         await c.post(LOGIN, json=valid, headers={"Referer": "https://other.example.test/login"}),
         403,
-        "AUTH_FORBIDDEN",
+        "AUTH_ORIGIN_FORBIDDEN",
     )
     assert identity(await c.post(LOGIN, json=valid, headers={"Referer": ORIGIN + "/login"}))
 

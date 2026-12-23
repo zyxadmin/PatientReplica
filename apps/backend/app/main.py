@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from app.api.access import validate_routes
+from app.api.dependencies import audit_body_error
 from app.api.router import router
 from app.common.responses import ErrorResponse
 from app.core.config import Settings
@@ -88,7 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
     )
     application.add_middleware(RequestTrace)
-    register_handlers(application)
+    register_handlers(application, audit_body_error)
+    validate_routes(router)
     application.include_router(router)
     return application
 

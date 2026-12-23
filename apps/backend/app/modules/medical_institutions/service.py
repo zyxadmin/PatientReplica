@@ -6,10 +6,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.exceptions import ApplicationError
-from app.modules.admin_users.repository import lock_creator
-from app.modules.auth.service import Authentication, unauthorized, unavailable
+from app.modules.auth.service import Authentication, unavailable
 from app.modules.auth.tokens import Principal
 from app.modules.medical_institutions import repository
+from app.modules.medical_institutions.permissions import CHANGE_STATUS, CREATE, UPDATE
 from app.modules.medical_institutions.schema import (
     InstitutionCode,
     InstitutionCreate,
@@ -28,6 +28,7 @@ from app.modules.operation_logs.events import (
     INSTITUTION_UPDATE,
 )
 from app.modules.operation_logs.recorder import Recorder
+from app.modules.rbac.service import lock_authorized
 
 
 def _unavailable() -> ApplicationError:
@@ -57,9 +58,10 @@ class InstitutionDirectory:
     user: Principal
 
     @asynccontextmanager
-    async def _transaction(self) -> AsyncIterator[AsyncSession]:
+    async def _transaction(self, log: Recorder | None = None) -> AsyncIterator[AsyncSession]:
         try:
-            async with self.sessions.begin() as session:
+            transaction = log.transaction(self.sessions) if log else self.sessions.begin()
+            async with transaction as session:
                 yield session
         except IntegrityError as exc:
             field = repository.conflict(exc)
@@ -74,11 +76,10 @@ class InstitutionDirectory:
             raise _unavailable() from None
 
     @asynccontextmanager
-    async def _write(self) -> AsyncIterator[tuple[AsyncSession, str]]:
-        async with self._transaction() as session:
-            operator = await lock_creator(session, self.user.user_id, self.user.version)
-            if operator is None:
-                raise unauthorized()
+    async def _write(self, code: str, log: Recorder) -> AsyncIterator[tuple[AsyncSession, str]]:
+        async with self._transaction(log) as session:
+            operator, _ = await lock_authorized(session, self.user, code)
+            log.actor = (self.user.user_id, operator)
             yield session, operator
 
     def _record(self, log: Recorder, action: str, operator: str, result: InstitutionDetail) -> None:
@@ -95,9 +96,10 @@ class InstitutionDirectory:
             return InstitutionCode(institution_code=await _next_code(session))
 
     async def create(self, data: InstitutionCreate, log: Recorder) -> InstitutionDetail:
+        log.attempts = (INSTITUTION_CREATE,)
         for _ in range(3):
             try:
-                async with self._write() as (session, operator):
+                async with self._write(CREATE, log) as (session, operator):
                     code = await _next_code(session)
                     row = await repository.insert(session, code, data)
                     result = InstitutionDetail.model_validate(row)
@@ -133,16 +135,18 @@ class InstitutionDirectory:
     async def change(
         self, institution_id: int, data: InstitutionUpdate | InstitutionStatus, log: Recorder
     ) -> InstitutionDetail:
-        async with self._write() as (session, operator):
+        if isinstance(data, InstitutionStatus):
+            code = CHANGE_STATUS
+            action = INSTITUTION_ENABLE if data.status == 1 else INSTITUTION_DISABLE
+        else:
+            code, action = UPDATE, INSTITUTION_UPDATE
+        log.attempts = (action,)
+        async with self._write(code, log) as (session, operator):
             row = await repository.get(session, institution_id, lock=True)
             if row is None:
                 raise _missing()
-            if isinstance(data, InstitutionStatus):
-                action = INSTITUTION_ENABLE if data.status == 1 else INSTITUTION_DISABLE
-            elif row.status == 0:
+            if isinstance(data, InstitutionUpdate) and row.status == 0:
                 raise ApplicationError(409, "INSTITUTION_DISABLED", "医疗机构已停用，请先启用")
-            else:
-                action = INSTITUTION_UPDATE
             changes = data.model_dump(exclude_unset=True)
             if all(getattr(row, key) == value for key, value in changes.items()):
                 return InstitutionDetail.model_validate(row)
@@ -152,8 +156,7 @@ class InstitutionDirectory:
         return result
 
 
-async def open_directory(auth: Authentication, user: Principal) -> InstitutionDirectory:
-    await auth.require_account(user)
+def directory(auth: Authentication, user: Principal) -> InstitutionDirectory:
     if auth.sessions is None:
         raise unavailable()
     return InstitutionDirectory(auth.sessions, user)

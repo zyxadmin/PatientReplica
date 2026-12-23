@@ -33,6 +33,95 @@
         "title": "AcceptedFile",
         "type": "object"
       },
+      "AccountChange": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "real_name",
+                    "phone",
+                    "email"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Fields"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_admin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Admin"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AccountChange",
+        "type": "object"
+      },
+      "AdminDepartment": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Affiliation"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "roles"
+        ],
+        "title": "AdminDepartment",
+        "type": "object"
+      },
       "AdminDetail": {
         "properties": {
           "created_at": {
@@ -62,6 +151,13 @@
             ],
             "title": "Created By Name"
           },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/Affiliation"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
           "email": {
             "anyOf": [
               {
@@ -76,6 +172,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/MembershipDetail"
+            },
+            "title": "Memberships",
+            "type": "array"
           },
           "password_updated_at": {
             "format": "date-time",
@@ -102,22 +209,78 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "username",
           "real_name",
+          "is_admin",
+          "version",
           "phone",
           "email",
           "status",
           "created_by",
           "created_by_name",
           "created_at",
+          "departments",
+          "memberships",
           "updated_at",
           "password_updated_at"
         ],
         "title": "AdminDetail",
+        "type": "object"
+      },
+      "AdminEdit": {
+        "additionalProperties": false,
+        "minProperties": 2,
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          },
+          "memberships": {
+            "description": "省略保留，空数组清空，提供时完整替换",
+            "items": {
+              "$ref": "#/components/schemas/Membership"
+            },
+            "title": "Memberships",
+            "type": "array"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "real_name": {
+            "title": "Real Name",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "AdminEdit",
         "type": "object"
       },
       "AdminOption": {
@@ -203,6 +366,68 @@
           "page_size"
         ],
         "title": "AdminPage[AdminRow]",
+        "type": "object"
+      },
+      "AdminPage_DepartmentRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "AdminPage[DepartmentRow]",
+        "type": "object"
+      },
+      "AdminPage_RoleRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "AdminPage[RoleRow]",
         "type": "object"
       },
       "AdminProfile": {
@@ -291,6 +516,13 @@
             ],
             "title": "Created By Name"
           },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDepartment"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
           "email": {
             "anyOf": [
               {
@@ -305,6 +537,10 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
           },
           "phone": {
             "title": "Phone",
@@ -321,20 +557,73 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "username",
           "real_name",
+          "is_admin",
+          "version",
           "phone",
           "email",
           "status",
           "created_by",
           "created_by_name",
-          "created_at"
+          "created_at",
+          "departments"
         ],
         "title": "AdminRow",
+        "type": "object"
+      },
+      "AdminStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "AdminStatus",
+        "type": "object"
+      },
+      "Affiliation": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "Affiliation",
         "type": "object"
       },
       "BatchDetail": {
@@ -348,6 +637,7 @@
                 "type": "null"
               }
             ],
+            "description": "仅有概况权限时为空",
             "title": "Batch Name"
           },
           "batch_no": {
@@ -487,6 +777,7 @@
                 "type": "null"
               }
             ],
+            "description": "仅有概况权限时为空",
             "title": "Batch Name"
           },
           "batch_no": {
@@ -685,6 +976,158 @@
         "title": "CreatedUser",
         "type": "object"
       },
+      "DepartmentCreate": {
+        "additionalProperties": false,
+        "example": {
+          "name": "示例部门"
+        },
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DepartmentCreate",
+        "type": "object"
+      },
+      "DepartmentDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role_count": {
+            "title": "Role Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "member_count",
+          "role_count"
+        ],
+        "title": "DepartmentDetail",
+        "type": "object"
+      },
+      "DepartmentRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "status",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DepartmentRow",
+        "type": "object"
+      },
       "DictionaryEntry": {
         "properties": {
           "category": {
@@ -821,6 +1264,138 @@
         "title": "DictionaryEntry",
         "type": "object"
       },
+      "DirectoryChange": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added"
+          },
+          "changed_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "name",
+                    "description"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Fields"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "removed": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DirectoryChange",
+        "type": "object"
+      },
+      "DirectoryEdit": {
+        "additionalProperties": false,
+        "example": {
+          "status": 0,
+          "version": 1
+        },
+        "minProperties": 2,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "DirectoryEdit",
+        "type": "object"
+      },
       "DuplicateFile": {
         "properties": {
           "existing_batch_id": {
@@ -881,6 +1456,25 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FailureDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "title": "Error Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "error_message"
+        ],
+        "title": "FailureDetail",
+        "type": "object"
+      },
       "FileDetail": {
         "properties": {
           "action_block_reason": {
@@ -917,6 +1511,7 @@
             "type": "string"
           },
           "file_name": {
+            "description": "仅有概况权限时以文件 ID 代替原名",
             "title": "File Name",
             "type": "string"
           },
@@ -1100,6 +1695,7 @@
             "type": "integer"
           },
           "file_name": {
+            "description": "仅有概况权限时以文件 ID 代替原名",
             "title": "File Name",
             "type": "string"
           },
@@ -2408,6 +3004,16 @@
       },
       "LogDetail": {
         "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "action": {
             "title": "Action",
             "type": "string"
@@ -2421,6 +3027,21 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CreatedAdmin"
+              },
+              {
+                "$ref": "#/components/schemas/FailureDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "开户成功快照或失败原因。历史失败可能为空。",
+            "title": "Details"
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryChange"
               },
               {
                 "type": "null"
@@ -2452,6 +3073,16 @@
               }
             ],
             "title": "Ip Address"
+          },
+          "membership": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MembershipChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "module": {
             "title": "Module",
@@ -2691,6 +3322,112 @@
         "title": "Login",
         "type": "object"
       },
+      "Membership": {
+        "additionalProperties": false,
+        "properties": {
+          "department_id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Department Id",
+            "type": "string"
+          },
+          "role_ids": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "title": "Role Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "department_id",
+          "role_ids"
+        ],
+        "title": "Membership",
+        "type": "object"
+      },
+      "MembershipChange": {
+        "additionalProperties": false,
+        "properties": {
+          "added_departments": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "title": "Added Departments",
+            "type": "array"
+          },
+          "added_roles": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "title": "Added Roles",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "removed_departments": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "title": "Removed Departments",
+            "type": "array"
+          },
+          "removed_roles": {
+            "items": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "title": "Removed Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "added_departments",
+          "removed_departments",
+          "added_roles",
+          "removed_roles"
+        ],
+        "title": "MembershipChange",
+        "type": "object"
+      },
+      "MembershipDetail": {
+        "properties": {
+          "department_id": {
+            "title": "Department Id",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Affiliation"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "department_id",
+          "department_name",
+          "status",
+          "roles"
+        ],
+        "title": "MembershipDetail",
+        "type": "object"
+      },
       "ModuleCount": {
         "properties": {
           "count": {
@@ -2714,6 +3451,27 @@
           "count"
         ],
         "title": "ModuleCount",
+        "type": "object"
+      },
+      "MyPermissions": {
+        "properties": {
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "is_admin",
+          "permissions"
+        ],
+        "title": "MyPermissions",
         "type": "object"
       },
       "OdsColumn": {
@@ -2765,6 +3523,25 @@
           "field_name"
         ],
         "title": "OdsColumn",
+        "type": "object"
+      },
+      "OdsInstitutionOption": {
+        "properties": {
+          "id": {
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "institution_name": {
+            "title": "Institution Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "institution_name"
+        ],
+        "title": "OdsInstitutionOption",
         "type": "object"
       },
       "OdsPage_BatchRow_": {
@@ -2940,6 +3717,41 @@
           "page_size"
         ],
         "title": "OdsPage[ImportTask]",
+        "type": "object"
+      },
+      "OdsPage_OdsInstitutionOption_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OdsInstitutionOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "OdsPage[OdsInstitutionOption]",
         "type": "object"
       },
       "OdsPage_SheetRow_": {
@@ -3279,6 +4091,117 @@
         "title": "PatientTrace",
         "type": "object"
       },
+      "PermissionEdit": {
+        "additionalProperties": false,
+        "example": {
+          "permission_codes": [
+            "ods.view",
+            "ods.upload"
+          ],
+          "version": 1
+        },
+        "properties": {
+          "permission_codes": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Permission Codes",
+            "type": "array"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "permission_codes"
+        ],
+        "title": "PermissionEdit",
+        "type": "object"
+      },
+      "PermissionGroup": {
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionLeaf"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "children"
+        ],
+        "title": "PermissionGroup",
+        "type": "object"
+      },
+      "PermissionLeaf": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "requires"
+        ],
+        "title": "PermissionLeaf",
+        "type": "object"
+      },
+      "PermissionMenu": {
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionGroup"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "children"
+        ],
+        "title": "PermissionMenu",
+        "type": "object"
+      },
       "RawRow": {
         "properties": {
           "id": {
@@ -3482,6 +4405,19 @@
             "description": "留空等同未填写，非空时按规范化地址唯一",
             "title": "Email"
           },
+          "is_admin": {
+            "default": false,
+            "title": "Is Admin",
+            "type": "boolean"
+          },
+          "memberships": {
+            "description": "初始部门和角色，省略为空",
+            "items": {
+              "$ref": "#/components/schemas/Membership"
+            },
+            "title": "Memberships",
+            "type": "array"
+          },
           "phone": {
             "description": "中国大陆 11 位手机号",
             "title": "Phone",
@@ -3538,6 +4474,194 @@
           "reason_code"
         ],
         "title": "RejectedFile",
+        "type": "object"
+      },
+      "RoleCreate": {
+        "additionalProperties": false,
+        "example": {
+          "department_id": "1",
+          "name": "示例角色",
+          "permission_codes": [
+            "ods.view"
+          ]
+        },
+        "properties": {
+          "department_id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Department Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "permission_codes": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Permission Codes",
+            "type": "array"
+          },
+          "status": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "department_id"
+        ],
+        "title": "RoleCreate",
+        "type": "object"
+      },
+      "RoleDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "invalid_permission_codes": {
+            "description": "已失效，下一次保存完整权限集合时清理",
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalid Permission Codes",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permission_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permission Codes",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "department_id",
+          "permission_codes",
+          "invalid_permission_codes"
+        ],
+        "title": "RoleDetail",
+        "type": "object"
+      },
+      "RoleRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "department_id"
+        ],
+        "title": "RoleRow",
         "type": "object"
       },
       "SheetDetail": {
@@ -3649,6 +4773,7 @@
             "type": "boolean"
           },
           "sheet_name": {
+            "description": "仅有概况权限时以序号代替原名",
             "title": "Sheet Name",
             "type": "string"
           },
@@ -3747,6 +4872,7 @@
             "type": "boolean"
           },
           "sheet_name": {
+            "description": "仅有概况权限时以序号代替原名",
             "title": "Sheet Name",
             "type": "string"
           },
@@ -3889,6 +5015,62 @@
         "title": "Success[AdminPage[AdminRow]]",
         "type": "object"
       },
+      "Success_AdminPage_DepartmentRow__": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminPage_DepartmentRow_"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[AdminPage[DepartmentRow]]",
+        "type": "object"
+      },
+      "Success_AdminPage_RoleRow__": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminPage_RoleRow_"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[AdminPage[RoleRow]]",
+        "type": "object"
+      },
       "Success_AdminProfile_": {
         "properties": {
           "code": {
@@ -3999,6 +5181,34 @@
           "request_id"
         ],
         "title": "Success[CreatedUser]",
+        "type": "object"
+      },
+      "Success_DepartmentDetail_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DepartmentDetail"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[DepartmentDetail]",
         "type": "object"
       },
       "Success_FileDetail_": {
@@ -4337,6 +5547,34 @@
         "title": "Success[LogSummary]",
         "type": "object"
       },
+      "Success_MyPermissions_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyPermissions"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[MyPermissions]",
+        "type": "object"
+      },
       "Success_OdsPage_BatchRow__": {
         "properties": {
           "code": {
@@ -4477,6 +5715,34 @@
         "title": "Success[OdsPage[ImportTask]]",
         "type": "object"
       },
+      "Success_OdsPage_OdsInstitutionOption__": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OdsPage_OdsInstitutionOption_"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[OdsPage[OdsInstitutionOption]]",
+        "type": "object"
+      },
       "Success_OdsPage_SheetRow__": {
         "properties": {
           "code": {
@@ -4589,6 +5855,34 @@
         "title": "Success[RecordPage]",
         "type": "object"
       },
+      "Success_RoleDetail_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RoleDetail"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[RoleDetail]",
+        "type": "object"
+      },
       "Success_SheetDetail_": {
         "properties": {
           "code": {
@@ -4675,6 +5969,38 @@
           "request_id"
         ],
         "title": "Success[list[OperationDefinition]]",
+        "type": "object"
+      },
+      "Success_list_PermissionMenu__": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionMenu"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[list[PermissionMenu]]",
         "type": "object"
       },
       "UploadConflict": {
@@ -4846,7 +6172,7 @@
   "paths": {
     "/api/v1/admin-users": {
       "get": {
-        "description": "已登录管理员可查全部账号及完整联系方式。筛选条件取交集，同值按 ID 同向排序。",
+        "description": "已登录管理员可查全部账号及完整联系方式。筛选条件取交集，部门与角色须匹配同一归属。返回各部门下实际分配的角色，无角色时为空数组。保留停用部门和角色，同值按 ID 同向排序。",
         "operationId": "list_admin_users",
         "parameters": [
           {
@@ -4890,6 +6216,56 @@
               ],
               "description": "0 禁用，1 启用，省略时不限状态",
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_admin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Admin"
             }
           },
           {
@@ -5057,6 +6433,50 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "items": [
+                      {
+                        "created_at": "2026-01-01T00:00:00Z",
+                        "created_by": "1",
+                        "created_by_name": "示例管理员",
+                        "departments": [
+                          {
+                            "id": "1",
+                            "name": "示例部门",
+                            "roles": [
+                              {
+                                "id": "10",
+                                "name": "查看概况",
+                                "status": 1
+                              },
+                              {
+                                "id": "11",
+                                "name": "历史角色",
+                                "status": 0
+                              }
+                            ],
+                            "status": 1
+                          }
+                        ],
+                        "email": "demo@example.test",
+                        "id": "11",
+                        "is_admin": false,
+                        "phone": "13900000000",
+                        "real_name": "示例成员",
+                        "status": 1,
+                        "username": "demo_member",
+                        "version": 2
+                      }
+                    ],
+                    "page": 1,
+                    "page_size": 10,
+                    "total": 1
+                  },
+                  "message": "查询成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Success_AdminPage_AdminRow__"
                 }
@@ -5073,6 +6493,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "422": {
             "content": {
@@ -5116,7 +6546,7 @@
         ]
       },
       "post": {
-        "description": "校验可信来源并消费开户验证码。仅本次成功返回初始密码，创建人身份不变。",
+        "description": "仅管理员。校验可信来源并消费开户验证码。创建人身份不变。仅首次成功响应返回初始密码，无法再次查询。重复或并发开户可能触发验证码失效或唯一冲突。超时或 503 时结果可能未知，先按用户名查询确认，禁止自动重试。确认未创建后，重新获取验证码再提交。memberships 默认空，部门和角色须启用，非法归属返回 422。",
         "operationId": "create_admin_user",
         "parameters": [
           {
@@ -5132,6 +6562,22 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "captcha_code": "ab123",
+                "captcha_id": "00000000-0000-4000-8000-000000000001",
+                "is_admin": false,
+                "memberships": [
+                  {
+                    "department_id": "1",
+                    "role_ids": [
+                      "10"
+                    ]
+                  }
+                ],
+                "phone": "13900000000",
+                "real_name": "示例用户",
+                "username": "demo_user"
+              },
               "schema": {
                 "$ref": "#/components/schemas/Registration"
               }
@@ -5178,7 +6624,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "409": {
             "content": {
@@ -5244,7 +6690,7 @@
             "AdminSession": []
           }
         ],
-        "summary": "创建管理用户",
+        "summary": "创建账号，默认普通用户",
         "tags": [
           "authentication"
         ]
@@ -5382,7 +6828,7 @@
                 }
               }
             },
-            "description": "来源、CSRF 或当前密码校验失败"
+            "description": "AUTH_ORIGIN_FORBIDDEN、AUTH_CSRF_INVALID 或 CURRENT_PASSWORD_INVALID"
           },
           "409": {
             "content": {
@@ -5449,6 +6895,73 @@
           }
         ],
         "summary": "修改本人密码",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/admin-users/me/permissions": {
+      "get": {
+        "description": "当前会话可用。返回管理员标记和按权限码排序去重的有效权限，管理员拥有全部已注册权限。响应不缓存。",
+        "operationId": "get_my_permissions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_MyPermissions_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "账号服务暂不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "查询本人有效权限",
         "tags": [
           "authentication"
         ]
@@ -5544,6 +7057,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5606,6 +7129,52 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "created_by": "1",
+                    "created_by_name": "示例管理员",
+                    "departments": [
+                      {
+                        "id": "1",
+                        "name": "示例部门",
+                        "status": 1
+                      }
+                    ],
+                    "email": "demo@example.test",
+                    "id": "11",
+                    "is_admin": false,
+                    "memberships": [
+                      {
+                        "department_id": "1",
+                        "department_name": "示例部门",
+                        "roles": [
+                          {
+                            "id": "10",
+                            "name": "查看概况",
+                            "status": 1
+                          },
+                          {
+                            "id": "11",
+                            "name": "历史角色",
+                            "status": 0
+                          }
+                        ],
+                        "status": 1
+                      }
+                    ],
+                    "password_updated_at": "2026-01-01T00:00:00Z",
+                    "phone": "13900000000",
+                    "real_name": "示例成员",
+                    "status": 1,
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    "username": "demo_member",
+                    "version": 2
+                  },
+                  "message": "查询成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Success_AdminDetail_"
                 }
@@ -5622,6 +7191,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -5672,6 +7251,919 @@
         "summary": "查询管理员详情",
         "tags": [
           "authentication"
+        ]
+      },
+      "patch": {
+        "description": "仅管理员。归属、编辑和启停共享目标账号的 version（1 至 4294967295）。提交当前版本，实际变更时版本加一，无变化时保持原版本。重复提交旧版本返回 409 VERSION_CONFLICT。并发冲突、超时或 503 后先重读账号详情，核对状态及版本后决定是否重新提交，禁止自动覆盖。至少提交一个编辑字段，省略保留原值，仅 email 可传 null 清空。memberships 完整替换，空数组清空，已有停用关系可保留或移除，禁止新增。",
+        "operationId": "update_admin_user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "当前登录凭证对应的 csrf_token",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "is_admin": false,
+                "memberships": [
+                  {
+                    "department_id": "1",
+                    "role_ids": [
+                      "10"
+                    ]
+                  }
+                ],
+                "version": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AdminEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_AdminDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "账号不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "版本冲突、账号保护、联系方式重复或并发写入冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "账号请求过于频繁",
+            "headers": {
+              "Retry-After": {
+                "description": "建议等待秒数",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证服务暂不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "编辑账号资料及管理员身份",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/admin-users/{id}/status": {
+      "patch": {
+        "description": "仅管理员。归属、编辑和启停共享目标账号的 version（1 至 4294967295）。提交当前版本，实际变更时版本加一，无变化时保持原版本。重复提交旧版本返回 409 VERSION_CONFLICT。并发冲突、超时或 503 后先重读账号详情，核对状态及版本后决定是否重新提交，禁止自动覆盖。status 为 0 停用、1 启用。停用使旧会话失效。",
+        "operationId": "set_admin_user_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "当前登录凭证对应的 csrf_token",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "status": 0,
+                "version": 2
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AdminStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_AdminDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "账号不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "版本冲突、账号保护、联系方式重复或并发写入冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "账号请求过于频繁",
+            "headers": {
+              "Retry-After": {
+                "description": "建议等待秒数",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证服务暂不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "启用或停用账号",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/v1/departments": {
+      "get": {
+        "description": "按 ID 升序分页，省略状态时包含停用项。",
+        "operationId": "list_departments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "items": [
+                      {
+                        "created_at": "2026-01-01T00:00:00Z",
+                        "description": "管理部门",
+                        "id": "1",
+                        "name": "示例部门",
+                        "status": 1,
+                        "updated_at": "2026-01-01T00:00:00Z",
+                        "version": 1
+                      }
+                    ],
+                    "page": 1,
+                    "page_size": 20,
+                    "total": 1
+                  },
+                  "message": "操作成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_AdminPage_DepartmentRow__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "管理员分页查询部门",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "post": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。部门名称全局唯一，默认启用。",
+        "operationId": "create_department",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DepartmentDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "创建部门",
+        "tags": [
+          "RBAC"
+        ]
+      }
+    },
+    "/api/v1/departments/{id}": {
+      "delete": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，有角色或成员时不可删除。重复删除返回 404。",
+        "operationId": "delete_department",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "examples": [
+                1
+              ],
+              "maximum": 4294967295,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "删除部门",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "get": {
+        "operationId": "get_department",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "description": "管理部门",
+                    "id": "1",
+                    "member_count": 0,
+                    "name": "示例部门",
+                    "role_count": 1,
+                    "status": 1,
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    "version": 1
+                  },
+                  "message": "操作成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DepartmentDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "管理员读取部门详情",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "patch": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，实际变更加一。停用保留关联，恢复按当前关系生效。",
+        "operationId": "update_department",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DepartmentDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "编辑或启停部门",
+        "tags": [
+          "RBAC"
         ]
       }
     },
@@ -5798,7 +8290,7 @@
                 }
               }
             },
-            "description": "不可信来源"
+            "description": "不可信来源 AUTH_ORIGIN_FORBIDDEN"
           },
           "422": {
             "content": {
@@ -5857,7 +8349,7 @@
     },
     "/api/v1/medical-institutions": {
       "get": {
-        "description": "所有有效管理员可查，默认包含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。",
+        "description": "有查看权限即可，默认含停用机构。筛选条件取交集，按 ID 降序，电话脱敏。",
         "operationId": "list_medical_institutions",
         "parameters": [
           {
@@ -6054,6 +8546,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6148,7 +8650,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "409": {
             "content": {
@@ -6227,6 +8729,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -6281,7 +8793,7 @@
     },
     "/api/v1/medical-institutions/summary": {
       "get": {
-        "description": "所有有效管理员可查。统计全部机构，不接受查询参数。无机构时三项均为 0。",
+        "description": "管理员或有查看权限者可查。统计全部机构，不接受查询参数。无机构时三项均为 0。",
         "operationId": "get_medical_institution_summary",
         "responses": {
           "200": {
@@ -6303,6 +8815,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "422": {
             "content": {
@@ -6348,7 +8870,7 @@
     },
     "/api/v1/medical-institutions/{id}": {
       "get": {
-        "description": "有效管理员可查看完整电话，包括已停用机构。",
+        "description": "有查看权限即可查看完整电话和备注，包括已停用机构。",
         "operationId": "get_medical_institution",
         "parameters": [
           {
@@ -6382,6 +8904,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -6497,7 +9029,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -6625,7 +9157,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -6695,7 +9227,7 @@
             }
           },
           {
-            "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+            "description": "提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
             "in": "header",
             "name": "X-ODS-Patient-No",
             "required": false,
@@ -6708,7 +9240,7 @@
                   "type": "null"
                 }
               ],
-              "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+              "description": "提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
               "title": "X-Ods-Patient-No"
             }
           }
@@ -6733,6 +9265,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -6845,6 +9387,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -6969,7 +9521,7 @@
                 }
               }
             },
-            "description": "请求来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -7104,7 +9656,7 @@
                 }
               }
             },
-            "description": "请求来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -7227,6 +9779,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -7337,6 +9899,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -7454,7 +10026,7 @@
                 }
               }
             },
-            "description": "请求来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -7520,7 +10092,7 @@
     },
     "/api/v1/ods/import-batches": {
       "get": {
-        "description": "按创建时间和 ID 降序排列。声明日期范围按相交筛选，上传时间左闭右开。",
+        "description": "按批次名筛选需 ods.view_records。按创建时间和 ID 降序排列。声明日期范围按相交筛选，上传时间左闭右开。",
         "operationId": "list_ods_import_batches",
         "parameters": [
           {
@@ -7723,6 +10295,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7765,7 +10347,7 @@
         ]
       },
       "post": {
-        "description": "同一管理员的相同幂等键和相同内容返回原受理结果。改变内容须换键。机构须启用，声明起日不得晚于止日。按机构和 SHA-256 对未作废原件查重。至少一份受理返回 202，按 task_id 查询导入进度。全部重复返回 409，无受理且包含无效文件返回 422。未配置存储时不受理，不读取或保存上传内容。",
+        "description": "同一账号的相同幂等键和相同内容返回原受理结果。改变内容须换键。机构须启用，声明起日不得晚于止日。按机构和 SHA-256 对未作废原件查重。至少一份受理返回 202，按 task_id 查询导入进度。全部重复返回 409，无受理且包含无效文件返回 422。未配置存储时不受理，不读取或保存上传内容。",
         "operationId": "create_ods_import_batch",
         "parameters": [
           {
@@ -7939,7 +10521,7 @@
                 }
               }
             },
-            "description": "请求来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "409": {
             "content": {
@@ -8122,6 +10704,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -8232,6 +10824,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -8349,7 +10951,7 @@
                 }
               }
             },
-            "description": "请求来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "404": {
             "content": {
@@ -8612,6 +11214,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8689,6 +11301,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -8779,6 +11401,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -8831,6 +11463,155 @@
         ]
       }
     },
+    "/api/v1/ods/institution-options": {
+      "get": {
+        "description": "upload 要求 ods.upload，仅含启用机构。filter 要求 ods.view，含停用机构。按 ID 降序，仅返回 ID 和名称。无需配置文件存储。示例：?purpose=filter&page=1&page_size=20。",
+        "operationId": "list_ods_institution_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "enum": [
+                "upload",
+                "filter"
+              ],
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "institution_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Institution Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "1",
+                        "institution_name": "示例机构"
+                      }
+                    ],
+                    "page": 1,
+                    "page_size": 20,
+                    "total": 1
+                  },
+                  "message": "查询成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_OdsPage_OdsInstitutionOption__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证或机构查询服务暂不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "按用途查询机构选项",
+        "tags": [
+          "ods"
+        ]
+      }
+    },
     "/api/v1/ods/sheets/{sheet_id}": {
       "get": {
         "operationId": "get_ods_sheet",
@@ -8866,6 +11647,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "404": {
             "content": {
@@ -9013,7 +11804,7 @@
             }
           },
           {
-            "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+            "description": "提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
             "in": "header",
             "name": "X-ODS-Patient-No",
             "required": false,
@@ -9026,7 +11817,7 @@
                   "type": "null"
                 }
               ],
-              "description": "脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
+              "description": "提供此头需 ods.view_records。脱敏患者编号原文按 UTF-8 编码后转为无填充 Base64URL。禁止放入 URL。非空白，保留大小写、空格和前导零，精确匹配。",
               "title": "X-Ods-Patient-No"
             }
           },
@@ -9134,6 +11925,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -9220,6 +12021,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "422": {
             "content": {
@@ -9435,6 +12246,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9501,6 +12322,16 @@
               }
             },
             "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
           },
           "422": {
             "content": {
@@ -9694,6 +12525,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9773,6 +12614,16 @@
             },
             "description": "请重新登录"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问（AUTH_FORBIDDEN）"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -9826,6 +12677,165 @@
         ]
       }
     },
+    "/api/v1/permissions/tree": {
+      "get": {
+        "description": "依次返回一级菜单、二级业务模块和操作权限。前两级的 key 仅用于展示和批量选择。角色授权只提交操作 code，同一角色须满足 requires 中的依赖。不包含系统管理。",
+        "operationId": "get_permission_tree",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "code": "medical_institutions.view",
+                              "name": "查看机构",
+                              "requires": []
+                            },
+                            {
+                              "code": "medical_institutions.create",
+                              "name": "新增机构",
+                              "requires": []
+                            },
+                            {
+                              "code": "medical_institutions.update",
+                              "name": "编辑机构",
+                              "requires": [
+                                "medical_institutions.view"
+                              ]
+                            },
+                            {
+                              "code": "medical_institutions.change_status",
+                              "name": "变更机构状态",
+                              "requires": [
+                                "medical_institutions.view"
+                              ]
+                            }
+                          ],
+                          "key": "medical_institutions",
+                          "name": "医疗机构"
+                        },
+                        {
+                          "children": [
+                            {
+                              "code": "ods.view",
+                              "name": "查看概况",
+                              "requires": []
+                            },
+                            {
+                              "code": "ods.view_records",
+                              "name": "查看原始数据",
+                              "requires": [
+                                "ods.view"
+                              ]
+                            },
+                            {
+                              "code": "ods.upload",
+                              "name": "上传文件",
+                              "requires": [
+                                "ods.view"
+                              ]
+                            },
+                            {
+                              "code": "ods.reprocess",
+                              "name": "重新处理",
+                              "requires": [
+                                "ods.view"
+                              ]
+                            },
+                            {
+                              "code": "ods.void",
+                              "name": "作废",
+                              "requires": [
+                                "ods.view"
+                              ]
+                            }
+                          ],
+                          "key": "ods",
+                          "name": "原始数据管理"
+                        }
+                      ],
+                      "key": "data_center",
+                      "name": "数据中心"
+                    }
+                  ],
+                  "message": "操作成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_list_PermissionMenu__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "管理员读取业务权限树",
+        "tags": [
+          "RBAC"
+        ]
+      }
+    },
     "/api/v1/registration-captchas": {
       "post": {
         "description": "校验可信来源。验证码仅绑定当前登录凭证，刷新后旧图失效。",
@@ -9870,7 +12880,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "无权访问 AUTH_FORBIDDEN，来源不可信 AUTH_ORIGIN_FORBIDDEN，或 CSRF 校验失败 AUTH_CSRF_INVALID"
           },
           "422": {
             "content": {
@@ -9929,6 +12939,771 @@
         "summary": "获取开户图形验证码",
         "tags": [
           "authentication"
+        ]
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "description": "按 ID 升序分页，省略状态时包含停用项。",
+        "operationId": "list_roles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "items": [
+                      {
+                        "created_at": "2026-01-01T00:00:00Z",
+                        "department_id": "1",
+                        "description": "查看概况",
+                        "id": "1",
+                        "name": "示例角色",
+                        "status": 1,
+                        "updated_at": "2026-01-01T00:00:00Z",
+                        "version": 1
+                      }
+                    ],
+                    "page": 1,
+                    "page_size": 20,
+                    "total": 1
+                  },
+                  "message": "操作成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_AdminPage_RoleRow__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "管理员分页查询角色",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "post": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。同部门名称唯一，初始权限默认为空，须包含前置项。",
+        "operationId": "create_role",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_RoleDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "创建角色",
+        "tags": [
+          "RBAC"
+        ]
+      }
+    },
+    "/api/v1/roles/{id}": {
+      "delete": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，有成员时不可删除，删除后清理权限。重复删除返回 404。",
+        "operationId": "delete_role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "examples": [
+                1
+              ],
+              "maximum": 4294967295,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "删除角色",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "get": {
+        "operationId": "get_role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "SUCCESS",
+                  "data": {
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "department_id": "1",
+                    "description": "查看概况",
+                    "id": "1",
+                    "invalid_permission_codes": [],
+                    "name": "示例角色",
+                    "permission_codes": [
+                      "ods.view"
+                    ],
+                    "status": 1,
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    "version": 1
+                  },
+                  "message": "操作成功",
+                  "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Success_RoleDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "管理员读取角色详情",
+        "tags": [
+          "RBAC"
+        ]
+      },
+      "patch": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。提交当前 version，实际变更加一。停用保留关联，恢复按当前关系生效。",
+        "operationId": "update_role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_RoleDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "编辑或启停角色",
+        "tags": [
+          "RBAC"
+        ]
+      }
+    },
+    "/api/v1/roles/{id}/permissions": {
+      "put": {
+        "description": "仅管理员。名称重复或版本冲突返回 409。并发冲突、超时或结果未知时先刷新核对，禁止自动重试。与角色编辑共享 version。空数组撤销全部，保存会清理失效项，缺前置权限返回 422。",
+        "operationId": "set_role_permissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_RoleDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "仅管理员，写入还要求可信来源和有效 CSRF"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "部门或角色不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "名称重复、关联占用、版本或并发冲突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务不可用，请重新查询结果"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "全量替换角色权限",
+        "tags": [
+          "RBAC"
         ]
       }
     },
@@ -9993,7 +13768,7 @@
                 }
               }
             },
-            "description": "来源不可信"
+            "description": "来源不可信 AUTH_ORIGIN_FORBIDDEN"
           },
           "422": {
             "content": {
@@ -10092,7 +13867,7 @@
                 }
               }
             },
-            "description": "来源或 CSRF 校验失败"
+            "description": "AUTH_ORIGIN_FORBIDDEN 或 AUTH_CSRF_INVALID"
           },
           "422": {
             "content": {

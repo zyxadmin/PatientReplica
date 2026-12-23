@@ -79,9 +79,41 @@ pnpm dev --host 127.0.0.1 --port 5173 --strictPort
 ### 已有开发库和恢复
 
 - 已有账号时普通启动不增改账号，不重置密码，禁用状态保持。丢失密码或全部账号被禁用时请联系数据库维护者，不能用初始化命令恢复。
-- 旧版本库不会自动升级。先确认库、完成备份并停止业务写入，按提示执行 `./deploy/start-local.ps1 migrate`，再运行启动命令。手动迁移只改变表结构。若遇到未知表、缺表或中断，先核对版本及实际表结构。MySQL DDL 可能已提交，不要盲目重试或删除卷。
+- 旧版本库不会自动升级。先停止 API、Worker、巡检和其他写入，保留 MySQL，确认项目、卷、库名、版本和账号数，验证备份可恢复。下列步骤只适用于 `start-local.ps1` 管理的开发库。[根 Compose 快速启动](#根目录一键启动)和生产库各自使用独立配置，不能混用。
+- **已有账号首次升级 RBAC** 会改变账号权限。普通 `migrate` 不传管理员 ID，必须走下方的显式升级步骤。仅指定的启用账号成为管理员，其他历史账号初始无角色。不得按账号顺序自动选择。
+- **没有账号的旧库** 经核实迁移路径后，可在脚本已构建目标镜像并提示版本落后时运行 `./deploy/start-local.ps1 migrate`，不传管理员 ID。全新空库仍按首次启动流程处理。
 - 已迁移到最新版本且管理员表完全为空时，普通启动提示 `init-admin`。核实目标库确实应初始化后，执行 `./deploy/start-local.ps1 init-admin`，按相同方式提供初始密码。该操作通过启动 FastAPI 完成开户，不支持已有账号的库。若开户失败，先检查实际账号及迁移结果，再决定是否重新授权。回退旧程序时保留表和账号，不降级或删除数据。
 - 同一项目的启动、迁移和停机一次只运行一个。使用自定义 `-Project`、`-State` 或 `-Port` 时，每次操作均使用同一组参数。
+
+#### 已有账号首次升级 RBAC
+
+从项目根目录操作。以下示例沿用启动脚本的 Compose 配置，适用于启动提示版本落后、目标镜像已构建且 MySQL 公钥已核对的项目。确认没有其他窗口操作同一项目。先核对版本，默认项目使用空参数表，自定义项目须在 `$localArgs` 中填入原来的 Project、State 和 Port。
+
+```powershell
+$localArgs = @{}
+& {
+    . ./deploy/start-local.ps1 -Action status @localArgs
+    Invoke-LocalStack run --rm --no-deps -T api alembic current
+}
+```
+
+正常升级起点是 `20261221_01`。更早的库先评估前序迁移。若停在 `20261222_01`，先核实结构迁移完成，再沿用原先批准的 ID。遇到未知版本、缺表或部分 DDL 已提交时保持停写，按[后端迁移说明](../apps/backend/README.md#rbac-首次迁移)核对和恢复，禁止强行标记版本或删除卷。
+
+经授权确认一个已启用的现有账号后，在同一 PowerShell 会话中执行。账号 ID 由迁移程序再次校验。
+
+```powershell
+& {
+    if ($null -eq $localArgs) { throw '请先核对原项目和当前版本' }
+    . ./deploy/start-local.ps1 -Action status @localArgs
+    $adminId = Read-Host '已确认的启用账号 ID'
+    if ($adminId -notmatch '^[1-9][0-9]{0,18}$') { throw '账号 ID 必须为正整数' }
+    Invoke-LocalStack run --rm --no-deps -T api alembic -x "rbac_admin_id=$adminId" upgrade head
+    Invoke-LocalStack run --rm --no-deps -T api alembic current
+    Invoke-LocalStack run --rm --no-deps -T api alembic check
+}
+```
+
+确认版本为目标镜像的 head、本次为 `20261222_02`，账号总数未变且仅指定账号取得管理员身份，再运行 `./deploy/start-local.ps1 up @localArgs`。验证管理员登录和普通账号权限。失败时保持停写，先核对版本、表结构和账号状态，勿用旧版服务接入已升级的库。
 
 ### 日常运行
 
@@ -155,8 +187,17 @@ dc() {
     -f deploy/compose.backend.yaml -f deploy/compose.prod.yaml "$@"
 }
 dc config --quiet
-# 在数据库备份、兼容性和迁移授权确认后，按版本需要执行
-dc run --rm --no-deps api alembic upgrade head
+dc run --rm --no-deps api alembic current
+```
+
+停写并确认目标库、备份可恢复、迁移权限和账号数。按[首次迁移要求](../apps/backend/README.md#rbac-首次迁移)选择一条路径，命令失败立即停止。
+
+- 已有账号首次升级 RBAC 时，先将 `RBAC_ADMIN_ID` 设置为经确认的一个启用账号 ID，执行 `dc run --rm --no-deps api alembic -x "rbac_admin_id=${RBAC_ADMIN_ID:?请先确认管理员ID}" upgrade head`。核对账号数和管理员身份，勿自动选人。
+- 空库或已完成 RBAC 初始化且仍有后续迁移时，执行 `dc run --rm --no-deps api alembic upgrade head`。全新库还需按授权完成首个管理员初始化。
+
+用 `dc run --rm --no-deps api alembic current` 和 `dc run --rm --no-deps api alembic check` 验证版本和结构，确认账号权限符合预期后再启动。
+
+```sh
 dc up -d --wait
 curl -fsS http://127.0.0.1:8000/api/v1/health/ready
 dc exec -T api python -c 'from app.workers.celery_app import probe; print(probe.delay().id)'

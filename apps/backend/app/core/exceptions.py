@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -50,16 +50,21 @@ _HTTP_ERRORS = {
 }
 
 
-def register_handlers(app: FastAPI) -> None:
+def register_handlers(
+    app: FastAPI, audit_body_error: Callable[[Request, str], Awaitable[None]]
+) -> None:
     @app.exception_handler(ApplicationError)
     async def application_error(request: Request, exc: ApplicationError) -> JSONResponse:
         return error_response(request, exc.status, exc.code, exc.message, exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        await audit_body_error(request, _HTTP_ERRORS[422][0])
         return error_response(request, 422, *_HTTP_ERRORS[422])
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         code, message = _HTTP_ERRORS.get(exc.status_code, ("COMMON_HTTP_ERROR", "请求失败"))
+        if exc.status_code == 400:
+            await audit_body_error(request, code)
         return error_response(request, exc.status_code, code, message, exc.headers)

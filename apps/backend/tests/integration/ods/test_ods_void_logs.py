@@ -1,6 +1,7 @@
-"""5A operations must survive a real asynchronous log round trip without the reason."""
+"""5A audit stores fixed failure details without disclosing a user's void reason."""
 
 import asyncio
+import json
 import logging
 import os
 import subprocess
@@ -98,7 +99,7 @@ def consumer(stack):
                 assert secret.encode() not in raw
 
 
-async def persisted(api, proc, rid, action, actor):
+async def persisted(api, proc, rid, action, actor, *, failed=False):
     async with asyncio.timeout(45):
         while True:
             assert proc.poll() is None, "isolated log worker stopped"
@@ -109,7 +110,15 @@ async def persisted(api, proc, rid, action, actor):
                 rid=rid,
             )
             if records:
-                assert records == [(action, actor, 1, None)]
+                if failed:
+                    [(name, uid, ok, details)] = records
+                    assert (name, uid, ok) == (action, actor, 0)
+                    assert json.loads(details) == {
+                        "error_code": "ODS_ALREADY_VOIDED",
+                        "error_message": "目标已作废，请刷新后查看",
+                    }
+                else:
+                    assert records == [(action, actor, 1, None)]
                 return
             await asyncio.sleep(0.2)
 
@@ -132,7 +141,11 @@ async def test_log_round_trip(api, transport, monkeypatch):
                 rid = success.headers["x-request-id"]
                 await persisted(api, proc, rid, ACTIONS[kind], 2)
                 requests.append(rid)
-                result(await void(api, kind, key), 409)
+                repeat = await void(api, kind, key)
+                assert result(repeat, 409)["code"] == "ODS_ALREADY_VOIDED"
+                failed_rid = repeat.headers["x-request-id"]
+                await persisted(api, proc, failed_rid, ACTIONS[kind], 2, failed=True)
+                requests.append(failed_rid)
         finally:
             await publisher.close()
         assert await rows(api, "SELECT request_id FROM operation_logs ORDER BY id") == [

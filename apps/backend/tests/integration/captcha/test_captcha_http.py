@@ -119,7 +119,7 @@ async def test_bad_origin_and_forged_host_do_not_issue(redis_db, config):
             {"Referer": ORIGIN + ".invalid/login"},
         ):
             response = await client.post(PATH, headers=headers)
-            check_error(response, 403, "AUTH_FORBIDDEN")
+            check_error(response, 403, "AUTH_ORIGIN_FORBIDDEN")
         assert not await redis_db.keys("*:captcha:login:*")
 
 

@@ -17,8 +17,11 @@ import RawGrid from './RawGrid.vue'
 import PatientTrace from './PatientTrace.vue'
 const props = defineProps<{ id: string; batch: string }>()
 const emit = defineEmits<{ changed: [] }>()
+const auth = useAuthStore()
 const revision = ref(0)
+const needsRead = ref(false)
 function invalidate() {
+  if ((tab.value === 'raw' && sheet.value) || tab.value === 'dictionary') needsRead.value = true
   revision.value++
   emit('changed')
 }
@@ -32,23 +35,31 @@ const tabs = {
 }
 type Tab = keyof typeof tabs
 const router = useRouter()
+const visibleTabs = computed(() =>
+  auth.canReadRecords ? tabs : { info: tabs.info, issues: tabs.issues },
+)
 const tab = computed<Tab>(() => {
   const value = route.query.view
+  if (!auth.canReadRecords && value !== 'issues') return 'info'
   return value === 'raw' || value === 'dictionary' || value === 'issues' || value === 'patient'
     ? value
     : 'info'
 })
 const sheet = computed(() => (odsId(route.query.sheet) ? route.query.sheet : ''))
 function show(view: Tab, id?: string) {
-  void router.replace({
-    query: {
-      batch: props.batch || undefined,
-      file: props.id,
-      tab: route.query.tab === 'issues' ? 'issues' : undefined,
-      view,
-      sheet: id,
-    },
-  })
+  void router
+    .replace({
+      query: {
+        batch: props.batch || undefined,
+        file: props.id,
+        tab: route.query.tab === 'issues' ? 'issues' : undefined,
+        view,
+        sheet: id,
+      },
+    })
+    .then((failure) => {
+      if (!failure) needsRead.value = false
+    })
 }
 function position(v: unknown) {
   return typeof v === 'string' && /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v))
@@ -61,7 +72,7 @@ const target = computed(() =>
     : {},
 )
 const { data: f, error, loading, run } = useRead<Schema['FileDetail']>()
-const voids = voidState(useAuthStore().user!)
+const voids = voidState(auth.user!)
 function disposition(item?: Schema['FileDetail']) {
   if (item) f.value = item
   if (item?.voided_at) tracker.stop()
@@ -189,6 +200,8 @@ function choose(item: Schema['SheetRow']) {
           <p>{{ taskHint(live) }}</p>
         </div>
         <ImportActions
+          v-if="auth.canReprocess || auth.canVoid"
+          :key="Number(auth.canReprocess)"
           :item="f"
           :disabled="loading || !!error || tracking"
           :reload="reload"
@@ -203,12 +216,14 @@ function choose(item: Schema['SheetRow']) {
           {{ f.voided_by || '未记录操作人' }} · {{ dateTime(f.voided_at) }}（北京） ·
           历史结果不再计入有效统计
         </p>
-        <p class="void-reason">作废原因 · {{ f.void_reason || '未记录' }}</p>
+        <p v-if="auth.canReadRecords" class="void-reason">
+          作废原因 · {{ f.void_reason || '未记录' }}
+        </p>
       </section>
       <section class="panel flush">
         <div class="tabs">
           <button
-            v-for="(label, key) in tabs"
+            v-for="(label, key) in visibleTabs"
             :key="key"
             :aria-pressed="tab === key"
             @click="tab !== key && show(key)"
@@ -239,7 +254,7 @@ function choose(item: Schema['SheetRow']) {
                   <th class="num">成功行</th>
                   <th class="num">失败行</th>
                   <th>状态</th>
-                  <th class="end">操作</th>
+                  <th v-if="auth.canReadRecords" class="end">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -247,7 +262,9 @@ function choose(item: Schema['SheetRow']) {
                   <td class="wrap">{{ item.sheet_no }} · {{ item.sheet_name }}</td>
                   <td class="wrap">
                     {{
-                      item.sheet_type === 'DICTIONARY' ? '字段字典' : (item.data_domain ?? '待识别')
+                      item.sheet_type === 'DICTIONARY'
+                        ? '字段字典'
+                        : (item.data_domain ?? (auth.canReadRecords ? '待识别' : '—'))
                     }}
                   </td>
                   <td class="num">
@@ -257,7 +274,7 @@ function choose(item: Schema['SheetRow']) {
                     {{ item.sheet_type === 'BUSINESS' ? num(item.failed_rows) : '—' }}
                   </td>
                   <td><StatusTag :status="item.status" /></td>
-                  <td class="end">
+                  <td v-if="auth.canReadRecords" class="end">
                     <ElButton
                       link
                       type="primary"
@@ -271,6 +288,11 @@ function choose(item: Schema['SheetRow']) {
             </table></PagedList
           >
         </template>
+        <ElButton
+          v-else-if="needsRead && (tab === 'raw' || tab === 'dictionary')"
+          @click="needsRead = false"
+          >{{ tab === 'raw' ? '重新读取原始记录' : '重新读取字段字典' }}</ElButton
+        >
         <RawGrid
           v-else-if="tab === 'raw'"
           :refresh-key="revision"

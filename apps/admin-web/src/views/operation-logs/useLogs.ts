@@ -11,6 +11,8 @@ import {
 import { useAdminRead } from '@/composables/useAdminRead'
 import { labels } from './query'
 
+export const defaultPageSize = 10
+
 export function useLogs() {
   const list = useAdminRead('操作日志不可用')
   const overview = useAdminRead('操作统计不可用')
@@ -20,7 +22,7 @@ export function useLogs() {
   const filters = ref<LogFilters>({})
   const filtered = computed(() => Object.values(filters.value).some((v) => v != null))
   const page = ref(1)
-  const pageSize = ref(20)
+  const pageSize = ref(defaultPageSize)
   const result = ref<LogPage>()
   const pages = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / pageSize.value)))
   const summary = ref<LogSummary>()

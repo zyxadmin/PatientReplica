@@ -5,6 +5,7 @@ import { OfficeBuilding, CircleCheckFilled, WarningFilled, Lock } from '@element
 import { getInstitutionSummary, nextCode, type InstitutionSummary } from '@/api/medicalInstitutions'
 import { useAdminRead } from '@/composables/useAdminRead'
 
+const props = defineProps<{ canCreate: boolean; autoPreview: boolean }>()
 const counts = ref<InstitutionSummary>()
 const code = ref('')
 const { run, loading, error } = useAdminRead('未找到医疗机构服务')
@@ -16,6 +17,7 @@ function refreshCounts() {
   })
 }
 function refreshCode() {
+  if (!props.canCreate) return
   code.value = ''
   void readCode(nextCode, (value) => {
     code.value = value
@@ -23,7 +25,7 @@ function refreshCode() {
 }
 onMounted(() => {
   refreshCounts()
-  refreshCode()
+  if (props.autoPreview) refreshCode()
 })
 defineExpose({ refreshCounts, refreshCode })
 
@@ -53,7 +55,7 @@ const cards = computed(() => {
       value: disabled,
       icon: WarningFilled,
       tone: 'disabled',
-      hint: '启用后可编辑',
+      hint: '当前已停用',
     },
   ]
 })
@@ -75,12 +77,15 @@ const cards = computed(() => {
         <p v-else><span v-if="card.tone === 'enabled'">启用占比 </span>{{ card.hint }}</p>
       </div>
     </article>
-    <article class="panel preview">
+    <article v-if="canCreate" class="panel preview">
       <ElIcon aria-hidden="true"><Lock /></ElIcon>
       <div>
         <h2>下一次编码</h2>
         <strong>{{ code || '—' }}</strong>
-        <p v-if="codeError">
+        <p v-if="!previewing && !code && !codeError">
+          <button @click="refreshCode">预览编码</button>
+        </p>
+        <p v-else-if="codeError">
           <button :title="codeError" @click="refreshCode">重试获取编码</button>
         </p>
         <p v-else>{{ previewing ? '获取中…' : '以保存结果为准' }}</p>
@@ -164,6 +169,11 @@ button {
   padding: 0;
   cursor: pointer;
   text-decoration: underline;
+}
+@container (min-width:741px) {
+  .overview:not(:has(.preview)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @container (max-width:940px) {
   article {

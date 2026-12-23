@@ -50,7 +50,7 @@ function outside(day: Date) {
 </script>
 <template>
   <ElConfigProvider :locale="zhCn">
-    <form autocomplete="off" @submit.prevent="search">
+    <form class="panel" aria-label="操作日志筛选" autocomplete="off" @submit.prevent="search">
       <div><span>操作人</span><AdminSelect v-model="draft.operator_id" label="操作人" /></div>
       <div>
         <span>操作模块</span>
@@ -130,12 +130,12 @@ function outside(day: Date) {
   </ElConfigProvider>
 </template>
 <style scoped lang="scss">
-form {
+form.panel {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: space-between;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
   padding: 16px var(--card-padding);
-  border-bottom: 1px solid var(--border-default);
 }
 form > div {
   min-width: 0;
@@ -173,16 +173,8 @@ p {
   grid-column: 1/-1;
   color: var(--status-danger-text);
 }
-@container (max-width:780px) {
-  form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .buttons {
-    justify-content: start;
-  }
-}
 @container (max-width:390px) {
-  form {
+  form.panel {
     gap: 12px;
   }
   .dates {
@@ -196,7 +188,7 @@ p {
   }
 }
 @container (max-width:355px) {
-  form {
+  form.panel {
     grid-template-columns: minmax(0, 1fr);
   }
   .period,

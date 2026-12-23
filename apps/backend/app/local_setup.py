@@ -20,6 +20,7 @@ from app.modules.admin_users.bootstrap import require_local
 from app.modules.medical_institutions import model as _institutions  # noqa: F401
 from app.modules.ods.model import RawFile
 from app.modules.operation_logs import model as _logs  # noqa: F401
+from app.modules.rbac import model as _rbac  # noqa: F401
 
 
 class MissingOriginals(RuntimeError):
@@ -85,7 +86,13 @@ async def database_state(config: Settings, *, check_columns: bool = False) -> st
                         await asyncio.to_thread(_check_files, root, [(n, s) for n, s in page])
                 finally:
                     await rows.close()
-            return "existing" if await repository.has_accounts(session) else "empty"
+            if not await repository.has_accounts(session):
+                return "empty"
+            if not await session.scalar(
+                text("SELECT 1 FROM admin_users WHERE is_admin=1 AND status=1 LIMIT 1")
+            ):
+                raise RuntimeError("No active administrator. Inspect the database before startup.")
+            return "existing"
     finally:
         await engine.dispose()
 

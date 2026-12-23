@@ -21,6 +21,7 @@ router = APIRouter(
     tags=["operation_logs", "authentication"],
     responses={
         401: {"model": ErrorResponse, "description": "请重新登录"},
+        403: {"model": ErrorResponse, "description": "无权访问（AUTH_FORBIDDEN）"},
         503: {"model": ErrorResponse, "description": "服务暂不可用"},
     },
 )

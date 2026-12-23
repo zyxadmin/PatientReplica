@@ -122,8 +122,8 @@ async def api(mysql, migrate, keys, tmp_path, monkeypatch, request_logs):
                     await db.execute(text(f"DELETE FROM {table}"))
             await db.execute(
                 text("""INSERT INTO admin_users
-                (id,username,real_name,phone,password_hash,created_at,updated_at,password_updated_at)
-                VALUES (:id,:name,'虚构管理员',:phone,'fixture',NOW(),NOW(),NOW())"""),
+                (id,username,real_name,phone,is_admin,password_hash,created_at,updated_at,password_updated_at)
+                VALUES (:id,:name,'虚构管理员',:phone,1,'fixture',NOW(),NOW(),NOW())"""),
                 [{"id": i, "name": f"tester{i}", "phone": f"1390000000{i}"} for i in (1, 2)],
             )
             await db.execute(
@@ -227,6 +227,28 @@ async def test_clean_install_and_configuration(api):
     assert api.app.state.settings.ods_storage_root == api.root
 
 
+def audit_failure(api, response, action, uid=2):
+    [item] = [e for e in api.events if e.request_id == response.headers["x-request-id"]]
+    assert item.operator_id == uid and item.action == action and not item.success
+    assert item.details.error_code == response.json()["code"]
+    assert "private-marker" not in item.model_dump_json()
+    return item
+
+
+def intake_events(api, *expected):
+    """One result per attempted batch, no events for successful receipt replays."""
+    assert len(api.events) == len(expected)
+    assert len({e.request_id for e in api.events}) == len(expected)
+    assert len({e.event_id for e in api.events}) == len(expected)
+    for item, (uid, code) in zip(api.events, expected, strict=True):
+        assert item.action == "ods.create_import_batch" and item.operator_id == uid
+        assert item.success is (code is None)
+        if code:
+            assert item.details.error_code == code
+        else:
+            assert item.details is None
+
+
 async def test_chunked_upload_and_configured_limit(api, monkeypatch):
     # Neither Content-Length nor a multipart boundary aligned to ASGI reads is guaranteed.
     def unexpected_buffering(*args, **kwargs):
@@ -256,7 +278,7 @@ async def test_chunked_upload_and_configured_limit(api, monkeypatch):
         )
 
     result(await send(xlsx("a" * 16384), "large"), 413)
-    assert not api.events
+    intake_events(api, (1, "ODS_UPLOAD_TOO_LARGE"))
     await inventory(api, 0, 0)
     result(await send(A, "small"), 202)
     await inventory(api, 1, 1)
@@ -356,7 +378,9 @@ async def test_retry_key_and_institution_boundaries(api):
     other = result(await api.upload(FIRST, org="2", uid=2, key="other-org"), 202)
     assert a["batch_id"] != other["batch_id"]
     await inventory(api, 2, 3)
-    assert [e.operator_id for e in api.events] == [1, 2]
+    intake_events(
+        api, (1, None), *[(1, "ODS_IDEMPOTENCY_CONFLICT")] * 3, (2, "ODS_FILE_DUPLICATE"), (2, None)
+    )
 
 
 async def test_same_content_concurrent_requests(api):
@@ -366,7 +390,16 @@ async def test_same_content_concurrent_requests(api):
     existing = result(dup, 409)["files"][0]
     assert existing["existing_file_id"] == created["files"][0]["file_id"]
     assert existing["existing_batch_id"] == created["batch_id"]
-    assert len(api.events) == 1
+    assert len(api.events) == 2
+    for res, success in [(ok, True), (dup, False)]:
+        [item] = [e for e in api.events if e.request_id == res.headers["x-request-id"]]
+        assert (
+            item.success is success
+            and item.action == "ods.create_import_batch"
+            and item.operator_id == 1
+        )
+        if not success:
+            assert item.details.error_code == "ODS_FILE_DUPLICATE"
     await inventory(api, 1, 1)
 
 
@@ -395,7 +428,12 @@ async def test_no_empty_batches_and_safe_rejections(api, tmp_path):
     ):
         bad = result(await api.upload(FIRST, key="invalid-form", **fields), 422)
         assert bad["code"] == "COMMON_VALIDATION_ERROR" and "files" not in bad
-    assert not api.events
+    rejected = [
+        (1, "ODS_INVALID_FILE"),
+        (1, "ODS_INSTITUTION_UNAVAILABLE"),
+        *[(1, "COMMON_VALIDATION_ERROR")] * 3,
+    ]
+    intake_events(api, *rejected)
     await inventory(api, 0, 0)
     result(await api.upload(FIRST, key="created"), 202)
     mixed = result(await api.upload(FIRST, ("empty.xlsx", b""), key="mixed"), 422)
@@ -404,7 +442,7 @@ async def test_no_empty_batches_and_safe_rejections(api, tmp_path):
         (0, "DUPLICATE"),
         (1, "REJECTED"),
     ]
-    assert len(api.events) == 1
+    intake_events(api, *rejected, (1, None), (1, "ODS_INVALID_FILE"))
     await inventory(api, 1, 1)
 
 
@@ -492,11 +530,11 @@ async def test_xlsx_only_no_legacy_task(api):
         "INVALID_FILE_SIGNATURE",
     ]
     await inventory(api, 0, 0)
-    assert not api.events
+    intake_events(api, (1, "ODS_INVALID_FILE"))
     good = result(await api.upload(old, ("UPPER.XLSX", A), key="mixed-old"), 202)
     assert [f["result"] for f in good["files"]] == ["REJECTED", "ACCEPTED"]
     assert good["accepted_count"] == good["rejected_count"] == 1
-    assert len(api.events) == 1
+    intake_events(api, (1, "ODS_INVALID_FILE"), (1, None))
     await inventory(api, 1, 1)
 
 
@@ -566,7 +604,7 @@ async def test_disable_race(api):
                 result(task.result(), 409)
             assert reached.is_set()
         result(await asyncio.wait_for(task, 8), 409)
-        assert not api.events
+        intake_events(api, (1, "ODS_INSTITUTION_UNAVAILABLE"))
         await inventory(api, 0, 0)
     finally:
         event.remove(api.db.sync_engine, "before_cursor_execute", observe)
@@ -647,7 +685,8 @@ async def test_rollback_during_task_insert(api):
         result(await api.upload(FIRST, SECOND), 503)
     finally:
         event.remove(api.db.sync_engine, "before_cursor_execute", fail)
-    assert triggered and not api.events
+    assert triggered
+    intake_events(api, (1, "ODS_UNAVAILABLE"))
     assert orphan.read_bytes() == A
     orphan.rename(api.root.parent / "existing-orphan")
     await inventory(api, 0, 0)
@@ -687,7 +726,8 @@ async def test_storage_failure_and_missing_original(api):
     api.root.write_bytes(b"keep")
     failure = result(await api.upload(FIRST), 503)
     assert failure["code"] != "ODS_NOT_READY"
-    assert api.root.read_bytes() == b"keep" and not api.events
+    assert api.root.read_bytes() == b"keep"
+    intake_events(api, (1, "ODS_STORAGE_UNAVAILABLE"))
     api.root.unlink()
     api.root.mkdir()
     await inventory(api, 0, 0)
@@ -701,13 +741,42 @@ async def test_storage_failure_and_missing_original(api):
         for table in TABLES:
             assert await db.scalar(text(f"SELECT COUNT(*) FROM {table}")) == 1
     assert not [p for p in api.root.rglob("*") if p.is_file()]
+    intake_events(api, (1, "ODS_STORAGE_UNAVAILABLE"), (1, None), (1, "ODS_STORAGE_UNAVAILABLE"))
 
 
 async def test_downgrade_protects_accepted_files(api, migrate):
     result(await api.upload(FIRST), 202)
     before = await asyncio.to_thread(migrate, "current")
     failure = await asyncio.to_thread(migrate, "downgrade", "20261218_02", fail=True)
-    assert "Cannot drop populated" in failure
+    assert "Refusing to remove populated RBAC data" in failure
+    assert await asyncio.to_thread(migrate, "current") == before
+    async with api.db.connect() as db:
+        assert set(await db.scalars(text("SHOW TABLES"))) == api.tables
+        assert await db.scalar(text("SELECT COUNT(*) FROM admin_users")) == 2
+    await inventory(api, 1, 1)
+
+    # Remove only our synthetic accounts, retaining the accepted batch and its original.
+    async with api.db.begin() as db:
+        await db.execute(text("DELETE FROM admin_users WHERE id IN (1,2)"))
+    await asyncio.to_thread(migrate, "downgrade", "20261221_01")
+    old_tables = api.tables - {
+        "departments",
+        "roles",
+        "user_departments",
+        "user_roles",
+        "role_permissions",
+    }
+    async with api.db.connect() as db:
+        assert set(await db.scalars(text("SHOW TABLES"))) == old_tables
+    old = await asyncio.to_thread(migrate, "current")
+    assert "20261221_01" in old
+    failure = await asyncio.to_thread(migrate, "downgrade", "20261218_02", fail=True)
+    assert "Cannot drop populated ODS tables" in failure
+    assert await asyncio.to_thread(migrate, "current") == old
+    async with api.db.connect() as db:
+        assert set(await db.scalars(text("SHOW TABLES"))) == old_tables
+    await inventory(api, 1, 1)
+    await asyncio.to_thread(migrate, "upgrade", "head")
     assert await asyncio.to_thread(migrate, "current") == before
     async with api.db.connect() as db:
         assert set(await db.scalars(text("SHOW TABLES"))) == api.tables

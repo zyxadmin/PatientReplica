@@ -600,3 +600,59 @@ test('长文本、深色、窄屏与缩放不遮挡关键操作', async ({ page,
   await expect(button(page, '详情').first()).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: info.outputPath('zoom-dark.png') })
 })
+test('S6 仅新增从首页创建机构，保存不读取任何机构数据', async ({ page, api }, info) => {
+  api.signedIn = true
+  await page.route('**/api/v1/admin-users/me/permissions', (r) =>
+    success(r, { is_admin: false, permissions: ['medical_institutions.create'] }),
+  )
+  const s = await mock(page)
+  await page.goto('/')
+  await expect(page).toHaveURL(path)
+  await expect(button(page, '新增医疗机构')).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await button(page, '新增医疗机构').click()
+  const d = page.getByRole('dialog')
+  await expect(d.getByLabel('机构编码')).toHaveValue(s.next)
+  await d.getByLabel('机构名称').fill('明溪示例诊所')
+  await choose(page, d, '机构类型', '诊所')
+  await d.getByLabel('联系电话').fill(full)
+  await d.getByLabel('备注').fill('新增样例')
+  await button(d, '保存').click()
+  await expect(page.getByText(/新增成功.*MI000014/)).toBeVisible()
+  await expect(d).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('create-only.png') })
+  expect(s.writes).toHaveLength(1)
+  expect(s.previews).toBeGreaterThan(0)
+  expect([s.reads, s.summaries, s.lists.length]).toEqual([0, 0, 0])
+})
+for (const change of [false, true]) {
+  test('S6 查看与单项写入隔离 ' + (change ? '启停' : '编辑'), async ({ page, api }) => {
+    api.signedIn = true
+    const permissions = [
+      'medical_institutions.view',
+      'medical_institutions.' + (change ? 'change_status' : 'update'),
+    ].sort()
+    await page.route('**/api/v1/admin-users/me/permissions', (r) =>
+      success(r, { is_admin: false, permissions }),
+    )
+    const s = await mock(page)
+    await page.goto(path)
+    const row = page.getByRole('row').filter({ hasText: item.institution_code })
+    await expect(row).toBeVisible()
+    await expect(button(page, '新增医疗机构')).toHaveCount(0)
+    await expect(button(row, change ? '编辑' : '停用')).toHaveCount(0)
+    const trigger = button(row, change ? '停用' : '编辑')
+    await expect(trigger).toBeVisible()
+    await trigger.click()
+    const d = page.getByRole('dialog')
+    if (change) await button(d, '确认停用').click()
+    else {
+      await expect(d.getByRole('switch')).toHaveCount(0)
+      await d.getByLabel('联系人').fill('陈老师')
+      await button(d, '保存').click()
+    }
+    await expect.poll(() => s.writes.length).toBe(1)
+    expect(s.writes[0]).toEqual(change ? { status: 0 } : { contact_name: '陈老师' })
+    expect(s.previews).toBe(0)
+  })
+}

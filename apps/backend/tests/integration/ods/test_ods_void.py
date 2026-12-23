@@ -9,6 +9,7 @@ from ods_broker import worker
 from ods_interruption import paused, queued, scan, wait_gate
 from ods_retry import done, post, reject
 from ods_void import (
+    ACTIONS,
     FILE,
     REASON,
     aggregate,
@@ -24,7 +25,7 @@ from ods_void import (
 )
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
-from test_ods_intake import BATCH, result
+from test_ods_intake import BATCH, audit_failure, result
 from test_ods_intake import api as api
 from test_ods_intake import keys as keys
 from test_ods_intake import request_logs as request_logs
@@ -50,7 +51,9 @@ async def test_guard(api, transport, kind):
         {"void_reason": REASON, "voided_by": "1"},
         {"void_reason": REASON, "operator_id": 1},
     ):
-        result(await void(api, kind, key, body=bad), 422)
+        response = await void(api, kind, key, body=bad)
+        result(response, 422)
+        before[2].append(audit_failure(api, response, ACTIONS[kind]))
     auth = api.auth[2]
     for headers, code in (
         ({}, 401),
@@ -70,17 +73,18 @@ async def test_account_revoked_after_auth(api, transport, monkeypatch, kind):
     key = receipt["batch_id"] if kind == BATCH else receipt["files"][0]["file_id"]
     before = await unchanged(api, transport)
     auth = api.app.state.auth
-    require = auth.require_account
+    checked = auth.checked_account
     revoked = False
 
-    async def revoke(principal):
+    async def revoke(session, principal):
         nonlocal revoked
-        account = await require(principal)
+        account = await checked(session, principal)
+        assert account.id == 2 and not revoked
         await change(api, "UPDATE admin_users SET password_version=password_version+1 WHERE id=2")
         revoked = True
         return account
 
-    monkeypatch.setattr(auth, "require_account", revoke)
+    monkeypatch.setattr(auth, "checked_account", revoke)
     response = await void(api, kind, key)
     assert revoked
     result(response, 401)
@@ -90,7 +94,9 @@ async def test_account_revoked_after_auth(api, transport, monkeypatch, kind):
 @pytest.mark.parametrize("kind", [FILE, BATCH])
 async def test_unknown(api, transport, kind):
     before = await unchanged(api, transport)
-    result(await void(api, kind, "18446744073709551615"), 404)
+    response = await void(api, kind, "18446744073709551615")
+    result(response, 404)
+    before[2].append(audit_failure(api, response, ACTIONS[kind]))
     assert before == await unchanged(api, transport)
 
 
@@ -112,7 +118,9 @@ async def test_active_member(api, transport, mode):
         ]
         before = await unchanged(api, transport)
         for kind, key in ((BATCH, receipt["batch_id"]), (FILE, second["file_id"])):
-            result(await void(api, kind, key), 409)
+            response = await void(api, kind, key)
+            result(response, 409)
+            before[2].append(audit_failure(api, response, ACTIONS[kind]))
             assert before == await unchanged(api, transport)
 
     if mode == "waiting":
@@ -150,6 +158,7 @@ async def test_rollback(api, transport, kind):
         event.remove(api.db.sync_engine, "after_cursor_execute", fail)
     assert hit and hit[0] > 0, f"no file update before HTTP {response.status_code}"
     assert result(response, 503)["code"] == "ODS_UNAVAILABLE"
+    before[2].append(audit_failure(api, response, ACTIONS[kind]))
     assert before == await unchanged(api, transport)
 
 
@@ -178,7 +187,9 @@ async def test_batch_keeps_earlier_void(api, transport):
     assert {x["id"] for x in listing["items"] if x["voided_at"]} == {a, b, c}
     before = await unchanged(api, transport)
     for kind, key in ((FILE, a), (FILE, b), (BATCH, bid)):
-        result(await void(api, kind, key, reason="different"), 409)
+        response = await void(api, kind, key, reason="different")
+        result(response, 409)
+        before[2].append(audit_failure(api, response, ACTIONS[kind]))
     assert before == await unchanged(api, transport)
 
 
@@ -218,7 +229,13 @@ async def test_file_preserves_history_and_releases_hash(api, transport):
     await aggregate(api, bid, count=0, status=6, ok=0)
     before = await unchanged(api, transport)
     for action in ("rescan", "retry-failed-rows"):
-        result(await post(api, entry, action=action), 409)
+        response = await post(api, entry, action=action)
+        result(response, 409)
+        before[2].append(
+            audit_failure(
+                api, response, "ods.rescan_file" if action == "rescan" else "ods.retry_failed_rows"
+            )
+        )
     await scan(transport)
     assert before == await unchanged(api, transport) and transport.queue.qsize() == 0
     assert result(await api.upload(*files), 202) == receipt

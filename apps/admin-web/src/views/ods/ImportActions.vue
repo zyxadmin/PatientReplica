@@ -31,8 +31,9 @@ function disposition(result?: VoidResult) {
 }
 const { submit, busy, error, unknown, clear } = useWrite()
 const history = useRead<Awaited<ReturnType<typeof listTasks>>>()
-const pending = pendingFor(useAuthStore().user!)
-const voids = voidState(useAuthStore().user!)
+const auth = useAuthStore()
+const pending = pendingFor(auth.user!)
+const voids = voidState(auth.user!)
 const fileId = props.item.id
 const checking = ref(false)
 const open = ref(false)
@@ -64,6 +65,7 @@ const unavailable = computed(
     !current.value.type,
 )
 async function begin() {
+  if (!auth.canReprocess) return
   if (unavailable.value) return
   checking.value = true
   clear()
@@ -109,11 +111,11 @@ async function reconcile(manual = false) {
   } else message.value = '提交结果未知，暂未查到对应任务，请稍后重新核对。'
 }
 onMounted(() => {
-  if (pending.has(fileId)) void reconcile()
+  if (auth.canReprocess && pending.has(fileId)) void reconcile()
 })
 async function confirm() {
   const plan = confirmation.value
-  if (!open.value || busy.value || !plan || pending.has(fileId)) return
+  if (!auth.canReprocess || !open.value || busy.value || !plan || pending.has(fileId)) return
   if (
     props.disabled ||
     voids.conflict(props.item) ||
@@ -130,6 +132,7 @@ async function confirm() {
   const task = await submit(
     (s) => startTask(plan.type, fileId, s, plan.latest),
     (e) => {
+      if (e instanceof RequestError && e.status === 403) pending.delete(fileId)
       conflict = e instanceof RequestError && e.status === 409
     },
   )
@@ -153,7 +156,7 @@ async function confirm() {
 </script>
 <template>
   <div class="spread reimport">
-    <div>
+    <div v-if="auth.canReprocess">
       <p v-if="message" role="alert" class="line">
         {{ message }}
         <ElButton v-if="pending.has(fileId)" :loading="checking" @click="reconcile(true)"
@@ -171,17 +174,28 @@ async function confirm() {
       </p>
     </div>
     <div class="line">
-      <ElButton type="primary" :disabled="unavailable" :loading="checking" @click="begin"
+      <ElButton
+        v-if="auth.canReprocess"
+        type="primary"
+        :disabled="unavailable"
+        :loading="checking"
+        @click="begin"
         >重新导入</ElButton
       >
       <VoidAction
+        v-if="auth.canVoid"
         :item="item"
         :disabled="disabled || checking || busy || open"
         @changed="disposition"
       />
     </div>
   </div>
-  <AppDialog v-model="open" :title="accepted ? '任务进度' : '确认重新导入'" :locked="busy">
+  <AppDialog
+    v-if="auth.canReprocess"
+    v-model="open"
+    :title="accepted ? '任务进度' : '确认重新导入'"
+    :locked="busy"
+  >
     <div class="ods ods-info">
       <p>{{ item.file_name }} · 文件编号 {{ fileId }}</p>
       <template v-if="accepted">

@@ -35,7 +35,7 @@ router = APIRouter(tags=["authentication"])
                 "Set-Cookie": {"description": "登录验证码临时绑定", "schema": {"type": "string"}}
             }
         },
-        403: {"model": ErrorResponse, "description": "不可信来源"},
+        403: {"model": ErrorResponse, "description": "不可信来源 AUTH_ORIGIN_FORBIDDEN"},
         429: {
             "model": ErrorResponse,
             "description": "取图请求过于频繁",
@@ -98,7 +98,7 @@ def _result(request: Request, response: Response, data: Identity) -> Success[Ide
         200: {"headers": _COOKIE_RESPONSE},
         400: {"model": ErrorResponse, "description": "验证码无效"},
         401: {"model": ErrorResponse, "description": "登录凭据无效"},
-        403: {"model": ErrorResponse, "description": "来源不可信"},
+        403: {"model": ErrorResponse, "description": "来源不可信 AUTH_ORIGIN_FORBIDDEN"},
         429: {
             "model": ErrorResponse,
             "description": "请求过于频繁",
@@ -158,7 +158,7 @@ async def current(
     status_code=204,
     responses={
         204: {"headers": _COOKIE_RESPONSE},
-        403: {"model": ErrorResponse, "description": "来源或 CSRF 校验失败"},
+        403: {"model": ErrorResponse, "description": "AUTH_ORIGIN_FORBIDDEN 或 AUTH_CSRF_INVALID"},
     },
 )
 async def logout(

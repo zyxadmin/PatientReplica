@@ -1,5 +1,6 @@
 import hmac
 import os
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -7,11 +8,15 @@ from fastapi import Depends, Request, Response
 from fastapi.security import APIKeyCookie
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api.write_audit import AUDITED_WRITES, BODY_INDEPENDENT, record_failure
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
+from app.core.logging import logger
 from app.modules.auth import service
 from app.modules.auth.tokens import Principal
 from app.modules.operation_logs.recorder import Recorder, source_address
+from app.modules.rbac.permissions import CATALOG
+from app.modules.rbac.service import MyPermissions, resolve
 
 SESSION_COOKIE = "__Host-pr_session"
 LOCAL_COOKIE = "pr_session_dev"
@@ -31,6 +36,9 @@ def authentication(request: Request) -> service.Authentication:
 
 
 def recorder(request: Request) -> Recorder:
+    audit = getattr(request.state, "write_audit", None)
+    if isinstance(audit, Recorder):
+        return audit
     return Recorder(
         request.app.state.operation_publisher,
         request.state.request_id,
@@ -86,7 +94,7 @@ def trusted_origin(request: Request, settings: Settings) -> str:
         except ValueError:
             pass
     raise ApplicationError(
-        403, "AUTH_FORBIDDEN", "请求来源不受信任", headers={"Cache-Control": "no-store"}
+        403, "AUTH_ORIGIN_FORBIDDEN", "请求来源不受信任", headers={"Cache-Control": "no-store"}
     )
 
 
@@ -104,16 +112,78 @@ def verify_csrf(
         and len(request.headers.getlist("x-csrf-token")) == 1
         and hmac.compare_digest(csrf, auth.keys.csrf(user))
     ):
-        raise ApplicationError(403, "AUTH_FORBIDDEN", "请求校验失败")
+        raise ApplicationError(403, "AUTH_CSRF_INVALID", "请求校验失败")
+
+
+def verify_write(request: Request, user: Principal) -> service.Authentication:
+    auth = authentication(request)
+    trusted_origin(request, auth.settings)
+    verify_csrf(request, auth, user, request.headers.get("x-csrf-token"))
+    return auth
+
+
+async def audit_body_error(request: Request, code: str) -> None:
+    """FastAPI may reject malformed JSON before executing any dependencies."""
+    operation = getattr(request.scope.get("route"), "operation_id", None)
+    if operation is None or hasattr(request.state, "write_audit"):
+        return
+    action = BODY_INDEPENDENT.get(operation)
+    if not action:
+        return
+    try:
+        user = await principal(request, await _cookie(request))
+        auth = verify_write(request, user)
+        account = await auth.require_account(user)
+        log = recorder(request)
+        log.actor = (account.id, account.real_name)
+        log.attempts = (action,)
+        log.failure(code)
+    except ApplicationError:
+        # Never replace the original validation response or trust an unverified actor.
+        return
+    except Exception:
+        logger.warning(
+            "operation_log_unavailable", extra={"fields": {"request_id": request.state.request_id}}
+        )
 
 
 async def write_principal(
     request: Request, user: Annotated[Principal, Depends(principal)]
-) -> Principal:
-    auth = authentication(request)
-    trusted_origin(request, auth.settings)
-    verify_csrf(request, auth, user, request.headers.get("x-csrf-token"))
-    return user
+) -> AsyncIterator[Principal]:
+    auth = verify_write(request, user)
+    operation = getattr(request.scope.get("route"), "operation_id", None)
+    if operation not in AUDITED_WRITES:
+        yield user
+        return
+    log = recorder(request)
+    request.state.write_audit = log
+    try:
+        yield user
+    except Exception as exc:
+        # Dependency teardown runs after the service has exited its transaction.
+        await record_failure(request, operation, auth, user, log, exc)
+        raise
+
+
+async def my_permissions(
+    request: Request, user: Annotated[Principal, Depends(principal)]
+) -> MyPermissions:
+    # FastAPI caches this dependency only for the current request.
+    return await resolve(authentication(request), user, getattr(request.state, "write_audit", None))
+
+
+def require_permission(code: str) -> Callable[..., Awaitable[Principal]]:
+    if code not in CATALOG.codes:
+        raise ValueError(f"unknown permission: {code}")
+
+    async def check(
+        user: Annotated[Principal, Depends(principal)],
+        access: Annotated[MyPermissions, Depends(my_permissions)],
+    ) -> Principal:
+        access.require(code)
+        return user
+
+    return check
 
 
 def clear_session(request: Request) -> Response:

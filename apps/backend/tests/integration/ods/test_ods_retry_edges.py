@@ -14,9 +14,9 @@ from ods_workbooks import workbook
 from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 from test_ods_intake import api as api
+from test_ods_intake import audit_failure, result
 from test_ods_intake import keys as keys
 from test_ods_intake import request_logs as request_logs
-from test_ods_intake import result
 from test_ods_recovery import change, due, rows, status
 from test_ods_recovery import private_broker as private_broker
 from test_ods_worker import expect_counts
@@ -36,7 +36,7 @@ async def test_catalog(api):
     actions = response.json()["data"]
     expected = ACTIONS | {"ods.retry_failed_rows": ("ods", "重试失败行")}
     assert {a["action"]: (a["module"], a["name"]) for a in actions} == expected
-    assert len(actions) == 13 and all(a["module_name"] for a in actions)
+    assert len(actions) == 30 and all(a["module_name"] for a in actions)
 
 
 @pytest.mark.parametrize("committed", [True, False])
@@ -73,11 +73,16 @@ async def test_retry_receipt(api, transport, monkeypatch, committed):
     events = [e for e in api.events if e.action == "ods.retry_failed_rows"]
     if not committed:
         result(reply, 503)
-        assert not events and before == await snapshot(api) and transport.queue.qsize() == 0
+        assert events == [audit_failure(api, reply, "ods.retry_failed_rows")]
+        assert before == await snapshot(api) and transport.queue.qsize() == 0
         await accept(api, transport, first, 1)
         return
     accepted = result(reply, 202)
-    assert len(events) == 1 and events[0].request_id == reply.headers["x-request-id"]
+    assert (
+        len(events) == 1
+        and events[0].success
+        and events[0].request_id == reply.headers["x-request-id"]
+    )
     assert await rows(api, "SELECT COUNT(*) FROM raw_import_task") == [(2,)]
     await pending(api, transport, first, accepted["id"], 1, 2)
     result(await post(api, first, expected=first["task_id"]), 409)

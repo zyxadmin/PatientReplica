@@ -56,6 +56,19 @@ export const getSheet = (id: string, s: globalThis.AbortSignal) =>
   detail('/api/v1/ods/sheets/{sheet_id}', id, check.sheetDetail, s)
 export const getIssue = (id: string, s: globalThis.AbortSignal) =>
   detail('/api/v1/ods/import-errors/{error_id}', id, check.issueDetail, s)
+export function listInstitutionOptions(
+  q: Query<'list_ods_institution_options'>,
+  signal: globalThis.AbortSignal,
+) {
+  const option: Guard<check.Schema['OdsInstitutionOption']> = (
+    v,
+  ): v is check.Schema['OdsInstitutionOption'] =>
+    isRecord(v) &&
+    check.odsId(v.id) &&
+    typeof v.institution_name === 'string' &&
+    !!v.institution_name.trim()
+  return read(url(path('/api/v1/ods/institution-options'), q), check.pageGuard(option, q), signal)
+}
 export function listBatches(q: BatchQuery, s: globalThis.AbortSignal) {
   return read(url(path('/api/v1/ods/import-batches'), q), check.pageGuard(check.batch, q), s)
 }

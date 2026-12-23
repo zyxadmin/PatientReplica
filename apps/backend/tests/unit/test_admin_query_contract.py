@@ -4,10 +4,23 @@ from app.main import create_app
 
 BASE = "/api/v1/admin-users"
 CHOICE = {"id", "username", "real_name"}
-ROW = CHOICE | {"phone", "email", "status", "created_by", "created_by_name", "created_at"}
-DETAIL = ROW | {"updated_at", "password_updated_at"}
+ROW = CHOICE | {
+    "departments",
+    "is_admin",
+    "version",
+    "phone",
+    "email",
+    "status",
+    "created_by",
+    "created_by_name",
+    "created_at",
+}
+DETAIL = ROW | {"updated_at", "password_updated_at", "memberships"}
 PAGING = {"page", "page_size", "status"}
 FILTERS = PAGING | {
+    "department_id",
+    "role_id",
+    "is_admin",
     "username",
     "real_name",
     "phone",

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref, useTemplateRef, nextTick } from 'vue'
+import { watch, reactive, ref, useTemplateRef, nextTick } from 'vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import MembershipEditor from '../admin-users/MembershipEditor.vue'
+import type { Membership } from '@/api/directory'
+import AdminIdentity from './AdminIdentity.vue'
 import AppCallout from '@/components/common/AppCallout.vue'
 import { ElForm, ElFormItem, ElInput, ElButton, ElIcon } from 'element-plus'
 import {
@@ -14,9 +17,11 @@ import {
 } from '@element-plus/icons-vue'
 
 import { useAuthStore } from '@/stores/useAuthStore'
-import { authApi, explain } from '@/api/auth'
+import { authApi, explain, needsAccountCheck } from '@/api/auth'
 import { RequestError } from '@/utils/request'
 import { useCaptcha } from '@/composables/useCaptcha'
+const memberships = ref<Membership[]>([])
+const blocked = ref(false)
 const auth = useAuthStore()
 const busy = ref(false)
 defineEmits<{ closed: [created: boolean] }>()
@@ -24,7 +29,9 @@ const visible = ref(true)
 const form = useTemplateRef('form')
 const codeInput = useTemplateRef('codeInput')
 const result = useTemplateRef('result')
-const fields = reactive({ account: '', person: '', mobile: '', mail: '', code: '' })
+const needsCheck = ref(false)
+const fields = reactive({ admin: false, account: '', person: '', mobile: '', mail: '', code: '' })
+const problem = useTemplateRef('problem')
 const error = ref('')
 const conflict = ref('')
 const password = ref('')
@@ -40,13 +47,30 @@ const { image, loading, issue, locked, refresh, valid, limit } = useCaptcha(
     form.value?.clearValidate('code')
   },
 )
+// 首次验证码确认会话有效后再加载选项，换码时保留归属草稿。
+const canAssign = ref(false)
+watch(
+  image,
+  (value) => {
+    if (value) canAssign.value = true
+  },
+  { once: true },
+)
 async function reload() {
   error.value = ''
   await refresh()
   codeInput.value?.focus()
 }
 async function submit() {
-  if (busy.value || password.value || !valid()) return
+  if (
+    blocked.value ||
+    !auth.isAdmin ||
+    needsCheck.value ||
+    busy.value ||
+    password.value ||
+    !valid()
+  )
+    return
   busy.value = true
   error.value = ''
   conflict.value = ''
@@ -56,6 +80,8 @@ async function submit() {
     const data = await auth.authorized((csrf, signal) =>
       authApi.create(
         {
+          is_admin: fields.admin,
+          memberships: memberships.value.length ? memberships.value : undefined,
           username: fields.account.trim(),
           real_name: fields.person.trim(),
           phone: fields.mobile.trim(),
@@ -78,7 +104,13 @@ async function submit() {
     )
       conflict.value = e.code
     else error.value = explain(e, '开户')
-    if (!limit(e) && auth.user) await refresh()
+    needsCheck.value = needsAccountCheck(e)
+    if (needsCheck.value) {
+      image.value = undefined
+      fields.code = ''
+      await nextTick()
+      problem.value?.focus()
+    } else if (!limit(e) && auth.isAdmin) await refresh()
   } finally {
     busy.value = false
   }
@@ -106,6 +138,7 @@ async function copy(label: string, value: string) {
       ref="form"
       id="create-account"
       :model="fields"
+      :disabled="busy || needsCheck"
       label-position="top"
       autocomplete="off"
       @submit.prevent="submit"
@@ -128,7 +161,10 @@ async function copy(label: string, value: string) {
       <ElFormItem
         prop="person"
         label="姓名"
-        :rules="{ required: true, whitespace: true, message: '请输入姓名' }"
+        :rules="[
+          { required: true, whitespace: true, message: '请输入姓名' },
+          { max: 50, message: '姓名最多 50 个字符' },
+        ]"
       >
         <ElInput v-model="fields.person" :prefix-icon="Postcard" placeholder="请输入姓名" />
       </ElFormItem>
@@ -158,6 +194,14 @@ async function copy(label: string, value: string) {
       >
         <ElInput v-model="fields.mail" :prefix-icon="Message" placeholder="请输入邮箱" />
       </ElFormItem>
+      <MembershipEditor
+        v-if="canAssign"
+        class="full-row"
+        v-model="memberships"
+        :disabled="busy || needsCheck"
+        @blocked="blocked = $event"
+      />
+      <AdminIdentity v-model="fields.admin" class="full-row" :disabled="busy || needsCheck" />
       <ElFormItem
         prop="code"
         class="full-row"
@@ -182,7 +226,7 @@ async function copy(label: string, value: string) {
           <button
             aria-label="刷新开户验证码"
             type="button"
-            :disabled="loading || locked || busy"
+            :disabled="loading || locked || busy || needsCheck"
             @click="reload"
           >
             <img
@@ -196,7 +240,9 @@ async function copy(label: string, value: string) {
         </div>
       </ElFormItem>
       <AppCallout class="full-row">初始密码由系统自动生成。</AppCallout>
-      <p v-if="error || issue" class="full-row" role="alert">{{ error || issue }}</p>
+      <p v-if="error || issue" ref="problem" tabindex="-1" class="full-row" role="alert">
+        {{ error || issue }}
+      </p>
     </ElForm>
     <div v-else ref="result" tabindex="-1" class="result">
       <AppCallout warning>初始密码仅显示一次，关闭后无法再次查看。</AppCallout>
@@ -238,7 +284,7 @@ async function copy(label: string, value: string) {
         ><ElButton :disabled="busy" @click="visible = false">取消</ElButton
         ><ElButton
           type="primary"
-          :disabled="!image || busy"
+          :disabled="blocked || !image || busy || needsCheck"
           :loading="busy"
           form="create-account"
           native-type="submit"

@@ -10,6 +10,7 @@ from ods_broker import worker
 from ods_interruption import paused, queued, wait_gate
 from ods_retry import done, initial, post
 from ods_void import (
+    ACTIONS,
     FILE,
     REASON,
     aggregate,
@@ -23,7 +24,7 @@ from ods_void import (
 )
 from sqlalchemy import event
 from sqlalchemy.util import await_only
-from test_ods_intake import BATCH, result
+from test_ods_intake import BATCH, audit_failure, result
 from test_ods_intake import api as api
 from test_ods_intake import keys as keys
 from test_ods_intake import request_logs as request_logs
@@ -145,7 +146,12 @@ async def test_retry_serializes(api, transport, kind, void_first):
         assert transport.queue.qsize() == 1
         queued(transport, job["id"]).ack()
     result(conflict, 409)
-    assert all(e.request_id != conflict.headers["x-request-id"] for e in api.events)
+    audit_failure(
+        api,
+        conflict,
+        "ods.retry_failed_rows" if void_first else ACTIONS[kind],
+        2 if void_first else 1,
+    )
 
 
 @pytest.mark.parametrize("batch_first", [False, True])
@@ -164,7 +170,7 @@ async def test_file_and_batch(api, transport, batch_first):
     if batch_first:
         whole, single = await overlap(api, batch, file)
         result(single, 409)
-        assert all(e.request_id != single.headers["x-request-id"] for e in api.events)
+        audit_failure(api, single, ACTIONS[FILE], 1)
         await check_file(api, a["file_id"])
     else:
         single, whole = await overlap(api, file, batch)

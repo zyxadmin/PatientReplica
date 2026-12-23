@@ -13,8 +13,13 @@ from app.modules.operation_logs import repository
 from app.modules.operation_logs.events import (
     DEFINITIONS,
     MODULES,
+    AccountChange,
     CreatedAdmin,
+    DirectoryChange,
+    FailureDetail,
     InstitutionSnapshot,
+    MembershipChange,
+    parse_details,
 )
 from app.modules.operation_logs.schema import (
     LogDetail,
@@ -105,18 +110,20 @@ class History:
             raise unavailable() from None
         if row is None:
             raise ApplicationError(404, "OPERATION_LOG_NOT_FOUND", "操作日志不存在")
-        detail_type = DEFINITIONS[row["action"]].detail_type
-        details = detail_type.model_validate(row["details"]) if detail_type else None
+        details = parse_details(row["action"], row["success"], row["details"])
         return LogDetail(
             **_log_row(row).model_dump(),
             request_id=row["request_id"],
-            details=details if isinstance(details, CreatedAdmin) else None,
+            details=details if isinstance(details, CreatedAdmin | FailureDetail) else None,
+            account=details if isinstance(details, AccountChange) else None,
+            membership=details if isinstance(details, MembershipChange) else None,
+            directory=details if isinstance(details, DirectoryChange) else None,
             institution=details if isinstance(details, InstitutionSnapshot) else None,
         )
 
 
 async def open_history(auth: Authentication, user: Principal) -> History:
-    await auth.require_account(user)
+    await auth.require_admin(user)
     if auth.sessions is None:
         raise unavailable()
     # Current policy: every active administrator. Restrict before hospital onboarding.

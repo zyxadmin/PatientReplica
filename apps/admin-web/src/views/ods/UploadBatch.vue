@@ -9,6 +9,8 @@ import { num } from './read'
 import { useWrite } from './write'
 import InstitutionPicker from './InstitutionPicker.vue'
 import TaskDetail from './TaskDetail.vue'
+import { useAuthStore } from '@/stores/useAuthStore'
+const auth = useAuthStore()
 const emit = defineEmits<{ changed: []; detail: [id: string] }>()
 const { busy, error, submit, clear, unknown } = useWrite()
 const open = ref(false),
@@ -73,7 +75,7 @@ function reason(code: string) {
   }
 }
 async function send() {
-  if (busy.value || receipt.value) return
+  if (!auth.canUpload || busy.value || receipt.value) return
   if (!institution.value) {
     error.value = '请选择已启用的医疗机构'
     return
@@ -93,7 +95,7 @@ async function send() {
   const input: Upload = {
     institution_id: institution.value,
     files: files.value,
-    batch_name: name.value.trim(),
+    ...(auth.canReadRecords ? { batch_name: name.value.trim() } : {}),
     data_start_date: from.value,
     data_end_date: to.value,
     remark: remark.value.trim(),
@@ -152,7 +154,7 @@ function exit() {
               :disabled="busy"
             />
           </div>
-          <label class="field"
+          <label v-if="auth.canReadRecords" class="field"
             >批次名称<input v-model="name" :disabled="busy" maxlength="128" placeholder="选填"
           /></label>
           <label class="field">数据起日<input v-model="from" :disabled="busy" type="date" /></label>

@@ -9,9 +9,10 @@ import 'element-plus/es/components/form/style/css'
 import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input/style/css'
 import CreateAccount from './CreateAccount.vue'
+import MyProfile from './MyProfile.vue'
 import PasswordForm from './PasswordForm.vue'
 
-defineProps<{ avatar?: string; action: 'create' | 'logout' | 'password' }>()
+defineProps<{ avatar?: string; action: 'profile' | 'create' | 'logout' | 'password' }>()
 defineEmits<{ closed: [created?: boolean] }>()
 const auth = useAuthStore()
 const visible = ref(true)
@@ -36,7 +37,7 @@ async function logout() {
   <AppDialog
     v-else
     v-model="visible"
-    :title="action === 'password' ? '修改密码' : '退出登录'"
+    :title="action === 'profile' ? '个人资料' : action === 'password' ? '修改密码' : '退出登录'"
     :width="action === 'password' ? 460 : 400"
     :locked="busy"
     @closed="$emit('closed')"
@@ -47,14 +48,17 @@ async function logout() {
         <code>{{ auth.user?.username }}</code>
       </span>
     </template>
-    <PasswordForm v-if="action === 'password'" v-model:busy="busy" />
+    <MyProfile v-if="action === 'profile'" />
+    <PasswordForm v-else-if="action === 'password'" v-model:busy="busy" />
     <template v-else>
       <p class="question">确定退出当前账号 {{ auth.user?.username }} 吗？</p>
       <p>仅退出当前浏览器，其他设备不受影响。</p>
       <p v-if="errorText" role="alert">{{ errorText }}</p>
     </template>
     <template #footer>
-      <ElButton :disabled="busy" @click="visible = false">取消</ElButton>
+      <ElButton :disabled="busy" @click="visible = false">{{
+        action === 'profile' ? '关闭' : '取消'
+      }}</ElButton>
       <ElButton
         v-if="action === 'password'"
         type="primary"
@@ -64,7 +68,12 @@ async function logout() {
         :disabled="busy"
         >确认修改</ElButton
       >
-      <ElButton v-else type="primary" :loading="busy" :disabled="busy" @click="logout"
+      <ElButton
+        v-else-if="action === 'logout'"
+        type="primary"
+        :loading="busy"
+        :disabled="busy"
+        @click="logout"
         >退出登录</ElButton
       >
     </template>

@@ -8,6 +8,8 @@ from sqlalchemy import inspect, text
 from app.db.mysql import create_engine
 
 OLD = "20261218_02"
+ODS_HEAD = "20261221_01"
+RBAC_TABLES = {"departments", "roles", "user_departments", "user_roles", "role_permissions"}
 BASE = {"alembic_version", "medical_institution", "operation_logs", "admin_users"}
 COLUMNS = {
     "raw_import_batch": "id batch_no institution_id batch_name data_start_date data_end_date "
@@ -55,7 +57,11 @@ def test_upgrade_preserves_history_and_empty_rollback(mysql, migrate):
                 assert await db.scalar(text("SELECT DATABASE()")) == mysql.settings.mysql_database
                 before = stage in {"old", "empty"}
                 tables = set(await db.scalars(text("SHOW TABLES")))
-                assert tables == (BASE if before else BASE | COLUMNS.keys())
+                expected = BASE if before else BASE | COLUMNS.keys()
+                if stage == "current":
+                    expected = expected | RBAC_TABLES
+                    assert await db.scalar(text("SELECT is_admin FROM admin_users")) == 1
+                assert tables == expected
                 if stage == "old":
                     await db.execute(
                         text("""INSERT INTO medical_institution
@@ -83,13 +89,15 @@ def test_upgrade_preserves_history_and_empty_rollback(mysql, migrate):
 
     migrate("upgrade", OLD)
     asyncio.run(check("old"))
-    migrate("upgrade", "head")
+    migrate("upgrade", ODS_HEAD)
     asyncio.run(check("upgraded"))
-    migrate("check")
-    sql = migrate("upgrade", f"{OLD}:head", "--sql")
+    sql = migrate("upgrade", f"{OLD}:{ODS_HEAD}", "--sql")
     assert all(f"CREATE TABLE {table} " in sql for table in COLUMNS)
-    assert "DROP TABLE" not in migrate("downgrade", f"head:{OLD}", "--sql", fail=True)
+    assert "DROP TABLE" not in migrate("downgrade", f"{ODS_HEAD}:{OLD}", "--sql", fail=True)
     migrate("downgrade", OLD)
     asyncio.run(check("empty"))
-    migrate("upgrade", "head")
+    migrate("upgrade", ODS_HEAD)
     asyncio.run(check("restored"))
+    migrate("-x", "rbac_admin_id=1", "upgrade", "head")
+    migrate("check")
+    asyncio.run(check("current"))

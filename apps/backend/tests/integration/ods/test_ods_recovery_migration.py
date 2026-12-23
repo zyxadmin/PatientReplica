@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 from sqlalchemy import inspect, text
-from test_ods_migration import BASE, COLUMNS, schema
+from test_ods_migration import BASE, COLUMNS, ODS_HEAD, RBAC_TABLES, schema
 
 from app.db.mysql import create_engine
 
@@ -18,9 +18,12 @@ NEW = {
 }
 
 
-def snapshot(conn):
+def snapshot(conn, current):
     inspector = inspect(conn)
-    assert set(inspector.get_table_names()) == BASE | COLUMNS.keys()
+    expected = BASE | COLUMNS.keys()
+    if current == "20261222_02":
+        expected |= RBAC_TABLES
+    assert set(inspector.get_table_names()) == expected
     schema(conn)
     cols = {c["name"]: c for c in inspector.get_columns("raw_import_task")}
     expressions = {}
@@ -54,7 +57,7 @@ async def run(mysql, *statements):
             for sql in statements:
                 await db.execute(text(sql))
             current = await db.scalar(text("SELECT version_num FROM alembic_version"))
-            cols, expressions = await db.run_sync(snapshot)
+            cols, expressions = await db.run_sync(snapshot, current)
             baseline = []
             for table in sorted((BASE | COLUMNS.keys()) - {"alembic_version"}):
                 names = "*" if table != "raw_import_task" else ",".join(sorted(set(cols) - NEW))
@@ -96,19 +99,18 @@ def test_old_history_upgrade_reentry_and_protected_downgrade(mysql, migrate):
     # Simulate an incompatible DDL remnant only on the fixture's throwaway database.
     if "20261218_03 (head)" not in migrate("current"):
         asyncio.run(run(mysql, "ALTER TABLE raw_import_task ADD triggered_by VARCHAR(7)"))
-        migrate("upgrade", "head", fail=True)
+        migrate("upgrade", ODS_HEAD, fail=True)
         rev, partial, saved = asyncio.run(run(mysql))
         assert rev == OLD and saved == before and "triggered_by" in partial
         assert set(partial) == set(old) | {"triggered_by"}
         asyncio.run(run(mysql, "ALTER TABLE raw_import_task DROP COLUMN triggered_by"))
-    migrate("upgrade", "head")
+    migrate("upgrade", ODS_HEAD)
     head, cols, after = asyncio.run(run(mysql))
     assert before == after
     print("checked pre-4A waiting/running/success history; head", head)
     assert head != OLD, "4A: no incremental task migration after 20261218_03"
     verify(cols, set(old))
-    migrate("upgrade", "head")
-    migrate("check")
+    migrate("upgrade", ODS_HEAD)
 
     async def verify_defaults():
         engine = create_engine(mysql.settings)
@@ -129,4 +131,10 @@ def test_old_history_upgrade_reentry_and_protected_downgrade(mysql, migrate):
     revision, remaining, history = asyncio.run(run(mysql))
     assert revision == head and history == before
     verify(remaining, set(old))
+    asyncio.run(verify_defaults())
+    migrate("upgrade", "head")
+    migrate("check")
+    revision, current, history = asyncio.run(run(mysql))
+    assert revision == "20261222_02" and history == before
+    verify(current, set(old))
     asyncio.run(verify_defaults())

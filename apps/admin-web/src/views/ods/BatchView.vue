@@ -16,7 +16,8 @@ const emit = defineEmits<{ changed: [] }>()
 const revision = ref(0)
 const poll = usePoll(refresh)
 const { data: b, loading, error, run } = useRead<Schema['BatchDetail']>()
-const voids = voidState(useAuthStore().user!)
+const auth = useAuthStore()
+const voids = voidState(auth.user!)
 function disposition(result?: VoidResult) {
   if (result && !isFile(result)) b.value = result
   revision.value++
@@ -49,16 +50,22 @@ onMounted(() => load())
       <header class="spread">
         <div>
           <div class="line">
-            <h1>{{ b.batch_name || '未命名批次' }}</h1>
+            <h1>{{ auth.canReadRecords ? b.batch_name || '未命名批次' : b.batch_no }}</h1>
             <StatusTag :status="b.status" />
           </div>
           <p>
-            {{ b.batch_no }} · {{ b.institution_name }} · {{ b.created_by }} 于
+            <template v-if="auth.canReadRecords">{{ b.batch_no }} · </template
+            >{{ b.institution_name }} · {{ b.created_by }} 于
             {{ dateTime(b.created_at) }}（北京）上传
           </p>
         </div>
         <div class="line">
-          <VoidAction :item="b" :disabled="loading || !!error" @changed="disposition" />
+          <VoidAction
+            v-if="auth.canVoid"
+            :item="b"
+            :disabled="loading || !!error"
+            @changed="disposition"
+          />
           <ElButton :loading="loading" @click="refresh">刷新</ElButton>
         </div>
       </header>
@@ -83,12 +90,12 @@ onMounted(() => load())
             未解决失败行<strong>{{ num(b.failed_rows) }}</strong>
           </div>
         </div>
-        <p v-if="b.remark" class="note">备注 {{ b.remark }}</p>
+        <p v-if="auth.canReadRecords && b.remark" class="note">备注 {{ b.remark }}</p>
       </div>
       <section class="panel flush">
         <h2 class="pad">批次文件</h2>
         <p v-if="b.status === 6" class="notice">
-          以下为历史导入结果，不再计入有效统计。可进入文件详情查看作废原因和时间。
+          以下为历史导入结果，不再计入有效统计。可进入文件详情查看作废记录。
         </p>
         <!-- @vue-generic {Schema['FileRow']} -->
         <PagedList
@@ -124,6 +131,7 @@ onMounted(() => load())
                     @click="$router.push({ query: { batch: id, file: f.id } })"
                     >文件详情</ElButton
                   ><ElButton
+                    v-if="auth.canReadRecords"
                     link
                     type="primary"
                     @click="$router.push({ query: { batch: id, file: f.id, view: 'raw' } })"

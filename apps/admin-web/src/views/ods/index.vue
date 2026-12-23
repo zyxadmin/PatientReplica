@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import { usePoll } from './tracking'
+import { checkingNavigation } from '@/router'
 import { useRouter, useRoute } from 'vue-router'
 import { ElButton, ElConfigProvider, ElIcon } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -30,7 +31,18 @@ async function summary() {
   if (d && !batch.value && !file.value && (d.waiting_task_count || d.running_task_count))
     poll.schedule(20000)
 }
-onMounted(summary)
+onMounted(() => {
+  if (
+    !checkingNavigation &&
+    !auth.canReadRecords &&
+    (['raw', 'patient', 'dictionary'].includes(String(route.query.view)) ||
+      ['sheet', 'row', 'col'].some((k) => k in route.query))
+  ) {
+    const { batch, file, tab, view } = route.query
+    void router.replace({ query: { batch, file, tab, view: view === 'issues' ? view : undefined } })
+  }
+  void summary()
+})
 const metrics = computed(() => {
   const d = data.value
   if (!d) return []
@@ -87,9 +99,13 @@ function showBatch(id: string) {
         <header class="spread">
           <div>
             <h1>原始数据管理</h1>
-            <p>按批次管理 Excel 导入，查看原始记录与异常</p>
+            <p>按批次查看导入进度与异常</p>
           </div>
-          <UploadBatch v-if="!batch && !file" @changed="refresh" @detail="showBatch" />
+          <UploadBatch
+            v-if="auth.canUpload && !batch && !file"
+            @changed="refresh"
+            @detail="showBatch"
+          />
         </header>
         <ReadState :loading="!data && loading" :error="error" @retry="summary">
           <section class="metrics" aria-label="有效数据概览">

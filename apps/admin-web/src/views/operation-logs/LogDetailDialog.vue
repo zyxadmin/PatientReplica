@@ -12,9 +12,12 @@ const props = defineProps<{ id: string; names: ReturnType<typeof labels> }>()
 defineEmits<{ closed: [] }>()
 const visible = ref(true)
 const log = ref<LogDetail>()
-const createdAdmin = computed(() =>
-  log.value?.action === 'admin_users.create' ? log.value.details : null,
-)
+const accountFieldNames = { real_name: '真实姓名', phone: '手机号', email: '邮箱' }
+const createdAccount = computed(() => {
+  const entry = log.value
+  if (!entry?.success || entry.action !== 'admin_users.create') return null
+  return entry.details && 'username' in entry.details ? entry.details : null
+})
 const { run, loading, error, cancel } = useAdminRead('该操作日志不存在或不可查看')
 function load() {
   void run(
@@ -57,21 +60,59 @@ onMounted(load)
           <dd>{{ log.ip_address || '未知' }}</dd>
         </div>
       </dl>
-      <section v-if="createdAdmin">
-        <h3>新管理员信息</h3>
+      <section v-if="!log.success">
+        <h3>失败原因</h3>
+        <p>
+          {{
+            log.details && 'error_message' in log.details
+              ? log.details.error_message
+              : '未记录失败原因'
+          }}
+        </p>
+      </section>
+      <section v-else-if="createdAccount">
+        <h3>新账号信息</h3>
         <dl>
           <div>
-            <dt>新管理员 ID</dt>
-            <dd>{{ createdAdmin.id }}</dd>
+            <dt>新账号 ID</dt>
+            <dd>{{ createdAccount.id }}</dd>
           </div>
           <div>
-            <dt>新管理员用户名</dt>
-            <dd>{{ createdAdmin.username }}</dd>
+            <dt>新账号用户名</dt>
+            <dd>{{ createdAccount.username }}</dd>
           </div>
           <div>
-            <dt>新管理员姓名</dt>
-            <dd>{{ createdAdmin.real_name }}</dd>
+            <dt>新账号姓名</dt>
+            <dd>{{ createdAccount.real_name }}</dd>
           </div>
+        </dl>
+      </section>
+      <section v-if="log.account">
+        <h3>{{ log.success ? '账号变更' : '操作对象' }}</h3>
+        <dl>
+          <div>
+            <dt>被操作账号 ID</dt>
+            <dd>{{ log.account.id }}</dd>
+          </div>
+          <template v-if="log.success">
+            <div v-if="log.account.changed_fields != null">
+              <dt>修改字段</dt>
+              <dd>
+                {{
+                  log.account.changed_fields.map((field) => accountFieldNames[field]).join('、') ||
+                  '无'
+                }}
+              </dd>
+            </div>
+            <div v-if="log.account.is_admin != null">
+              <dt>管理员身份</dt>
+              <dd>{{ log.account.is_admin ? '是' : '否' }}</dd>
+            </div>
+            <div v-if="log.account.status != null">
+              <dt>账号状态</dt>
+              <dd>{{ log.account.status === 1 ? '启用' : '停用' }}</dd>
+            </div>
+          </template>
         </dl>
       </section>
       <section v-if="log.institution">
@@ -91,7 +132,78 @@ onMounted(load)
           </div>
         </dl>
       </section>
-      <section v-if="!createdAdmin && !log.institution"><p>本次操作无额外业务详情</p></section>
+      <section v-if="log.directory">
+        <h3>{{ log.module === 'roles' ? '角色' : '部门' }}变更</h3>
+        <dl>
+          <div>
+            <dt>对象 ID</dt>
+            <dd>{{ log.directory.id }}</dd>
+          </div>
+          <div v-if="log.directory.name">
+            <dt>名称</dt>
+            <dd>{{ log.directory.name }}</dd>
+          </div>
+          <div v-if="log.directory.status != null">
+            <dt>状态</dt>
+            <dd>{{ log.directory.status ? '启用' : '停用' }}</dd>
+          </div>
+          <div v-if="log.directory.changed_fields">
+            <dt>变更字段</dt>
+            <dd>
+              {{
+                log.directory.changed_fields
+                  .map((x) => (x === 'name' ? '名称' : '说明'))
+                  .join('、') || '无'
+              }}
+            </dd>
+          </div>
+          <div v-if="log.directory.added">
+            <dt>新增权限</dt>
+            <dd>{{ log.directory.added.join('、') || '无' }}</dd>
+          </div>
+          <div v-if="log.directory.removed">
+            <dt>移除权限</dt>
+            <dd>{{ log.directory.removed.join('、') || '无' }}</dd>
+          </div>
+        </dl>
+      </section>
+      <section v-if="log.membership">
+        <h3>账号归属变更</h3>
+        <dl>
+          <div>
+            <dt>账号 ID</dt>
+            <dd>{{ log.membership.id }}</dd>
+          </div>
+          <div>
+            <dt>新增部门 ID</dt>
+            <dd>{{ log.membership.added_departments.join('、') || '无' }}</dd>
+          </div>
+          <div>
+            <dt>移除部门 ID</dt>
+            <dd>{{ log.membership.removed_departments.join('、') || '无' }}</dd>
+          </div>
+          <div>
+            <dt>新增角色 ID</dt>
+            <dd>{{ log.membership.added_roles.join('、') || '无' }}</dd>
+          </div>
+          <div>
+            <dt>移除角色 ID</dt>
+            <dd>{{ log.membership.removed_roles.join('、') || '无' }}</dd>
+          </div>
+        </dl>
+      </section>
+      <section
+        v-if="
+          log.success &&
+          !createdAccount &&
+          !log.account &&
+          !log.institution &&
+          !log.directory &&
+          !log.membership
+        "
+      >
+        <p>本次操作无额外业务详情</p>
+      </section>
       <dl class="ids">
         <div>
           <dt>日志 ID</dt>
