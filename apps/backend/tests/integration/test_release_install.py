@@ -71,7 +71,7 @@ def check_pending_install_refused(stack):
 
 
 @pytest.fixture
-def quick_stack(tmp_path):
+def quick_stack(tmp_path, monkeypatch):
     quick.clean_copy(tmp_path)
     stack = quick.Stack(tmp_path)
     stack.assert_removed()
@@ -88,10 +88,15 @@ def quick_stack(tmp_path):
     claim = services["first-password"]
     assert claim.get("profiles") and claim["logging"]["driver"] == "none"
     web = services["web"]
-    assert web["build"]["args"] == {
-        f"VITE_ODS_{flag}": "false"
+    defaults = {
+        f"VITE_ODS_{flag}": "true"
         for flag in ("RETRY_FAILED_ROWS", "RESCAN", "VOID_FILE", "VOID_BATCH")
     }
+    assert web["build"]["args"] == defaults
+    for flag in defaults:
+        with monkeypatch.context() as patch:
+            patch.setitem(stack.env, flag, "false")
+            assert config()["services"]["web"]["build"]["args"] == defaults | {flag: "false"}
     for name, service in services.items():
         if service.get("build"):
             image = service.get("image", f"{stack.project}-{name}")

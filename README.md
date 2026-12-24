@@ -124,4 +124,4 @@ pnpm dev --host 127.0.0.1 --port 5173 --strictPort
 - **本机前端提示生成类型过期**。核实后端契约版本后按[前端同步说明](apps/admin-web/README.md#接口与目录)重新生成和检查类型。根目录 Compose 在镜像内执行这些步骤，不会修改本机文件。
 - **8000 端口被占用**。按[日常运行](deploy/README.md#日常运行)调整后端端口，并同步修改前端的 `ADMIN_API_TARGET`。确认前端仍从受信任的 5173 端口访问。
 - **登录成功但没有新日志**。检查 `operation-log-worker` 和 RabbitMQ，参见[操作日志故障处理](deploy/README.md#操作日志故障处理)。不要为补日志重复提交业务操作。
-- **原始数据管理**。上传后请等待解析完成再核对记录。重试、重新扫描、文件作废和批次作废的前端开关默认关闭。详见[本地 ODS 验证](deploy/README.md#本地-ods-验证)和[当前版本安装测试](apps/backend/README.md#当前版本安装测试)。
+- **原始数据管理**。上传后请等待解析完成再核对记录。根目录 Compose 默认开启失败行重试、重新扫描、文件作废和批次作废的[前端开关](deploy/README.md#根目录一键启动)。可用操作仍取决于账号权限和数据状态。详见[本地 ODS 验证](deploy/README.md#本地-ods-验证)和[当前版本安装测试](apps/backend/README.md#当前版本安装测试)。

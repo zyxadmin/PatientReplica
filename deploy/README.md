@@ -26,7 +26,9 @@ docker compose ps -a
 
 首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余九个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
 
-根 Compose 向前端构建传入 `VITE_ODS_RETRY_FAILED_ROWS`、`VITE_ODS_RESCAN`、`VITE_ODS_VOID_FILE` 和 `VITE_ODS_VOID_BATCH`，缺省均为 false。使用支持这四项参数的前端 Dockerfile 后，可在专用终端按需将对应参数设为 true，再重新构建 web。运行时改容器环境不会改变已构建的页面。不要将开发 Mock 接入镜像。核对代理支持下文的整包大小后再验证大文件。
+根目录 Compose 构建前端时，默认将 `VITE_ODS_RETRY_FAILED_ROWS`、`VITE_ODS_RESCAN`、`VITE_ODS_VOID_FILE` 和 `VITE_ODS_VOID_BATCH` 设为 `true`，无需手动设置。失败行重试和重新扫描需要 `ods.reprocess`，文件和批次作废需要 `ods.void`。开关不会授予账号权限，也不会自动执行操作。
+
+如需单独关闭整批作废，可在项目根目录的本地 `.env` 中设置 `VITE_ODS_VOID_BATCH=false`，再执行 `docker compose up -d --build web`。如终端已设置同名变量，终端值优先。删除覆盖值并重新构建即可恢复默认。仅重启容器不会改变已构建的页面。不要将开发 Mock 接入镜像。核对代理支持下文的整包大小后再验证大文件。
 
 在私密终端执行一次以下命令，使用输出的密码、`zyx_admin` 和图形验证码登录。
 

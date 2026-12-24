@@ -202,10 +202,10 @@ services:
       context: .
       dockerfile: apps/admin-web/Dockerfile
       args:
-        VITE_ODS_RETRY_FAILED_ROWS: ${VITE_ODS_RETRY_FAILED_ROWS:-false}
-        VITE_ODS_RESCAN: ${VITE_ODS_RESCAN:-false}
-        VITE_ODS_VOID_FILE: ${VITE_ODS_VOID_FILE:-false}
-        VITE_ODS_VOID_BATCH: ${VITE_ODS_VOID_BATCH:-false}
+        VITE_ODS_RETRY_FAILED_ROWS: ${VITE_ODS_RETRY_FAILED_ROWS:-true}
+        VITE_ODS_RESCAN: ${VITE_ODS_RESCAN:-true}
+        VITE_ODS_VOID_FILE: ${VITE_ODS_VOID_FILE:-true}
+        VITE_ODS_VOID_BATCH: ${VITE_ODS_VOID_BATCH:-true}
     depends_on:
       api: {condition: service_healthy}
       worker: {condition: service_healthy}
