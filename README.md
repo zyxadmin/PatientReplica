@@ -2,7 +2,7 @@
 
 PatientReplica 的管理后台用于维护医疗机构和管理员账号、查询操作日志，并为原始数据接收提供入口。当前处于开发阶段，管理员尚未按角色划分数据访问范围。**请使用隔离的开发库和虚构数据，勿接入真实患者资料。**
 
-[快速启动](#快速启动) · [管理前端](apps/admin-web/README.md) · [管理后端](apps/backend/README.md) · [部署与恢复](deploy/README.md) · [接口契约](packages/contracts/admin-api/openapi.json)
+[快速启动](#快速启动) · [项目结构](#项目结构) · [管理前端](apps/admin-web/README.md) · [管理后端](apps/backend/README.md) · [部署与恢复](deploy/README.md) · [接口契约](packages/contracts/admin-api/openapi.json)
 
 ## 快速启动
 
@@ -102,6 +102,53 @@ pnpm dev --host 127.0.0.1 --port 5173 --strictPort
 | [deploy](deploy/)                                                   | 开发与生产的 Compose 配置、本地启动脚本、迁移和恢复说明                                                                         |
 | [docs/conventions](docs/conventions/)                               | [前端规范](docs/conventions/frontend.md)、[后端规范](docs/conventions/backend.md)、[接口规范](docs/conventions/api.md) |
 | [apps/agent-api](apps/agent-api/)、[apps/inference](apps/inference/) | 预留目录，当前管理后台无需模型权重或 GPU 环境                                                                                |
+
+## 项目结构
+
+```text
+PatientReplica/
+├── compose.yaml                           # 本地一键启动，管理后台入口为 localhost:8080
+├── apps/
+│   ├── admin-web/                         # 管理前端（Vue 3）
+│   │   ├── src/
+│   │   │   ├── main.ts                    # 创建并挂载前端应用
+│   │   │   ├── views/                     # 登录、账号管理、数据中心等业务页面
+│   │   │   ├── components/                # 跨页面复用的组件
+│   │   │   ├── layouts/                   # 管理后台布局、侧边栏和顶部菜单
+│   │   │   ├── router/                    # 页面路由和访问控制
+│   │   │   ├── stores/                    # 登录状态、权限和界面偏好
+│   │   │   └── api/                       # 调用后端接口并校验响应
+│   │   ├── tests/                         # 前端单元测试和浏览器测试
+│   │   └── nginx.conf                     # 托管前端静态资源，转发 /api/ 请求
+│   ├── backend/                           # 管理后端（FastAPI）
+│   │   ├── app/
+│   │   │   ├── main.py                    # 创建应用并管理服务生命周期
+│   │   │   ├── quickstart.py              # 一键启动时准备凭据并检查数据库
+│   │   │   ├── api/                       # 汇总路由，处理鉴权和写入审计
+│   │   │   ├── core/                      # 配置、安全、日志和异常处理
+│   │   │   ├── db/                        # 数据库连接与会话
+│   │   │   ├── modules/
+│   │   │   │   ├── auth/                  # 验证码、登录和会话
+│   │   │   │   ├── admin_users/           # 账号资料、部门归属和角色分配
+│   │   │   │   ├── rbac/                  # 部门、角色和权限管理
+│   │   │   │   ├── medical_institutions/  # 医疗机构管理
+│   │   │   │   ├── ods/                   # 原始文件上传、导入、追溯和作废
+│   │   │   │   ├── operation_logs/        # 操作日志记录和查询
+│   │   │   │   └── health/                # 服务存活和数据库就绪检查
+│   │   │   └── workers/                   # Celery 配置和后台任务入口
+│   │   ├── migrations/                    # 数据库版本迁移
+│   │   ├── scripts/export_openapi.py      # 导出和检查管理接口契约
+│   │   └── tests/                         # 后端单元、接口和集成测试
+│   ├── agent-api/                         # 预留的 Agent 服务目录
+│   └── inference/                         # 预留的模型推理服务目录
+├── packages/contracts/admin-api/
+│   └── openapi.json                       # 前后端共享的接口契约
+├── deploy/
+│   ├── start-local.ps1                    # 前后端分开开发时启动本地后端
+│   └── README.md                          # 部署配置、升级和恢复说明
+├── docs/conventions/                      # 前端、后端、界面和接口规范
+└── AGENTS.md                              # 项目协作规则和开发指引
+```
 
 ## 依赖与配置
 
