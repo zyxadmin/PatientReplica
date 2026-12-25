@@ -64,6 +64,8 @@ def test_institution_migration(mysql, tmp_path):
                         "user_departments",
                         "user_roles",
                         "role_permissions",
+                        "literature_disease",
+                        "literature_source",
                         "raw_import_batch",
                         "raw_file",
                         "raw_file_sheet",

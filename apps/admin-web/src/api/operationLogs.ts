@@ -176,6 +176,138 @@ function validMembership(value: unknown) {
     ].every((list) => Array.isArray(list) && list.every(id))
   )
 }
+
+function auditHost(value: unknown) {
+  return (
+    value === null ||
+    (typeof value === 'string' &&
+      value.length <= 253 &&
+      /\.[a-z]{2,63}$/.test(value) &&
+      value.split('.').every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)))
+  )
+}
+
+const sourceFlags = [
+  'before_enabled',
+  'after_enabled',
+  'api_changed',
+  'website_changed',
+  'name_changed',
+  'remark_changed',
+] as const
+const sourceHosts = ['before_host', 'after_host', 'before_website', 'after_website'] as const
+const sourceVersions = ['before_version', 'after_version'] as const
+const sourceTimeouts = ['before_timeout', 'after_timeout'] as const
+const sourceKeys = new Set<string>([
+  'id',
+  ...sourceFlags,
+  ...sourceHosts,
+  ...sourceVersions,
+  ...sourceTimeouts,
+] satisfies (keyof Schema['SourceChange'])[])
+
+function validSourceChange(value: unknown): value is Schema['SourceChange'] {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every((key) => sourceKeys.has(key)) &&
+    typeof value.id === 'string' &&
+    id(value.id) &&
+    BigInt(value.id) <= 9223372036854775807n &&
+    sourceFlags.every((key) => typeof value[key] === 'boolean') &&
+    sourceHosts.every((key) => auditHost(value[key])) &&
+    sourceVersions.every(
+      (key) => count(value[key]) && value[key] > 0 && value[key] <= 2147483647,
+    ) &&
+    sourceTimeouts.every((key) => count(value[key]) && value[key] >= 3 && value[key] <= 20)
+  )
+}
+
+const diseaseFlags = [
+  'name_changed',
+  'aliases_changed',
+  'keywords_changed',
+  'after_enabled',
+] as const
+const diseaseKeys = new Set<string>([
+  'id',
+  'before_enabled',
+  ...diseaseFlags,
+] satisfies (keyof Schema['DiseaseChange'])[])
+function validDiseaseEvent(entry: Record<string, unknown>) {
+  const change = entry.disease
+  if (change == null) return true
+  if (
+    !entry.success ||
+    entry.module !== 'literature_diseases' ||
+    entry.details !== null ||
+    entry.source != null ||
+    entry.account != null ||
+    entry.membership != null ||
+    entry.institution != null ||
+    entry.directory != null ||
+    !isRecord(change) ||
+    !Object.keys(change).every((key) => diseaseKeys.has(key)) ||
+    typeof change.id !== 'string' ||
+    !id(change.id) ||
+    BigInt(change.id) > 9223372036854775807n ||
+    !diseaseFlags.every((key) => typeof change[key] === 'boolean')
+  )
+    return false
+  if (entry.action === 'literature_diseases.create') return change.before_enabled === null
+  if (typeof change.before_enabled !== 'boolean') return false
+  if (entry.action === 'literature_diseases.update') return true
+  if (change.name_changed || change.aliases_changed || change.keywords_changed) return false
+  return entry.action === 'literature_diseases.enable'
+    ? !change.before_enabled && change.after_enabled === true
+    : entry.action === 'literature_diseases.disable' &&
+        change.before_enabled &&
+        change.after_enabled === false
+}
+
+function validSourceEvent(entry: Record<string, unknown>) {
+  const value = entry.source
+  if (value == null) return true
+  if (
+    !entry.success ||
+    entry.module !== 'literature_sources' ||
+    entry.details !== null ||
+    !validSourceChange(value) ||
+    entry.account != null ||
+    entry.membership != null ||
+    entry.institution != null ||
+    entry.directory != null ||
+    entry.disease != null
+  )
+    return false
+  if (
+    value.after_version !==
+    value.before_version + (entry.action === 'literature_sources.test' ? 0 : 1)
+  )
+    return false
+  if (!value.api_changed && value.before_host !== value.after_host) return false
+  if (!value.website_changed && value.before_website !== value.after_website) return false
+  if (entry.action === 'literature_sources.update')
+    return value.api_changed ? !value.after_enabled : value.before_enabled === value.after_enabled
+  if (
+    value.api_changed ||
+    value.website_changed ||
+    value.name_changed ||
+    value.remark_changed ||
+    value.before_timeout !== value.after_timeout
+  )
+    return false
+  switch (entry.action) {
+    case 'literature_sources.enable':
+      return !value.before_enabled && value.after_enabled
+    case 'literature_sources.disable':
+      return value.before_enabled && !value.after_enabled
+    case 'literature_sources.test':
+      return value.before_enabled === value.after_enabled
+    default:
+      return false
+  }
+}
+
 export async function getLog(
   logId: operations['get_operation_log']['parameters']['path']['id'],
   signal: AbortSignal,
@@ -187,6 +319,8 @@ export async function getLog(
       if (
         !isRecord(data) ||
         !validRow(data) ||
+        !validSourceEvent(data) ||
+        !validDiseaseEvent(data) ||
         data.id !== logId ||
         typeof data.request_id !== 'string' ||
         (data.account != null && !validAccount(data.account)) ||

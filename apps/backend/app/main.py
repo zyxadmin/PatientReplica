@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -20,6 +20,7 @@ from app.integrations.redis_guard import RedisGuard, open_redis
 from app.modules.admin_users.bootstrap import initialize_local_admin
 from app.modules.auth.service import Authentication
 from app.modules.auth.tokens import load_keys
+from app.modules.literature.gateway import LiteratureGateway
 from app.modules.ods.examples import add_response_examples
 from app.modules.operation_logs.publisher import Publisher
 
@@ -41,11 +42,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         configure_logging(config)
         application.state.settings = config
         engine = create_engine(config) if config.mysql_password is not None else None
-        redis = None
-        publisher = Publisher()
-        application.state.operation_publisher = publisher
-        try:
+        async with AsyncExitStack() as resources:
+            if engine is not None:
+                resources.push_async_callback(engine.dispose)
             redis = open_redis(config)
+            if redis is not None:
+                resources.push_async_callback(redis.aclose)
+            gateway = await asyncio.to_thread(LiteratureGateway, config)
+            resources.push_async_callback(gateway.close)
+            application.state.literature_gateway = gateway
+            application.state.literature_redis = redis
+            publisher = Publisher()
+            resources.push_async_callback(publisher.close)
+            application.state.operation_publisher = publisher
             application.state.redis_guard = RedisGuard(redis, config) if redis is not None else None
             application.state.render_slots = asyncio.Semaphore(4)
             application.state.sessions = session_factory(engine) if engine is not None else None
@@ -68,17 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "startup", extra={"fields": {"app": config.app_name, "env": config.app_env}}
             )
             yield
-        finally:
-            try:
-                try:
-                    await publisher.close()
-                finally:
-                    if redis is not None:
-                        await redis.aclose()
-            finally:
-                if engine is not None:
-                    await engine.dispose()
-            logger.info("shutdown")
+        logger.info("shutdown")
 
     application = ManagementAPI(
         title="PatientReplica Management API",

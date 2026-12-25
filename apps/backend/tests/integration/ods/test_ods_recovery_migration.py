@@ -21,7 +21,9 @@ NEW = {
 def snapshot(conn, current):
     inspector = inspect(conn)
     expected = BASE | COLUMNS.keys()
-    if current == "20261222_02":
+    if current == "20261224_01":
+        expected |= {"literature_source", "literature_disease"}
+    if current in {"20261222_02", "20261224_01"}:
         expected |= RBAC_TABLES
     assert set(inspector.get_table_names()) == expected
     schema(conn)
@@ -135,6 +137,6 @@ def test_old_history_upgrade_reentry_and_protected_downgrade(mysql, migrate):
     migrate("upgrade", "head")
     migrate("check")
     revision, current, history = asyncio.run(run(mysql))
-    assert revision == "20261222_02" and history == before
+    assert revision == "20261224_01" and history == before
     verify(current, set(old))
     asyncio.run(verify_defaults())

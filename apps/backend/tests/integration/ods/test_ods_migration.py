@@ -59,7 +59,7 @@ def test_upgrade_preserves_history_and_empty_rollback(mysql, migrate):
                 tables = set(await db.scalars(text("SHOW TABLES")))
                 expected = BASE if before else BASE | COLUMNS.keys()
                 if stage == "current":
-                    expected = expected | RBAC_TABLES
+                    expected = expected | RBAC_TABLES | {"literature_source", "literature_disease"}
                     assert await db.scalar(text("SELECT is_admin FROM admin_users")) == 1
                 assert tables == expected
                 if stage == "old":

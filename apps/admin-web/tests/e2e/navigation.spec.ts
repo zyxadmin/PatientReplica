@@ -3,11 +3,10 @@ const targets = [
   ['模型中心', '模型训练', '/models/training'],
   ['模型中心', '模型评估', '/models/evaluation'],
   ['模型中心', '模型管理', '/models/management'],
-  ['知识库管理', '知识库列表', '/knowledge/bases'],
-  ['知识库管理', '文档入库与切片', '/knowledge/documents'],
-  ['知识库管理', '召回测试', '/knowledge/retrieval'],
+  ['知识库管理', '医疗资料库', '/knowledge/bases'],
+  ['知识库管理', '采集任务', '/knowledge/tasks'],
 ] as const
-test('新增分组位置、未开放的数据入口和六项独立占位路由', async ({ page, api }, info) => {
+test('新增分组位置、未开放的数据入口和五项独立占位路由', async ({ page, api }, info) => {
   api.signedIn = true
   await page.goto('/health')
   const nav = page.getByRole('navigation', { name: '主导航' })
@@ -32,6 +31,7 @@ test('新增分组位置、未开放的数据入口和六项独立占位路由',
     const parent = nav.getByRole('button', { name: group, exact: true })
     if ((await parent.getAttribute('aria-expanded')) !== 'true') await parent.press('Enter')
     const link = nav.getByRole('link', { name: title, exact: true })
+    await expect(link).toBeVisible()
     await link.click()
     await expect(page).toHaveURL(path)
     await expect(page).toHaveTitle(title + ' · PatientReplica')
@@ -40,7 +40,7 @@ test('新增分组位置、未开放的数据入口和六项独立占位路由',
     await expect(link).toHaveAttribute('aria-current', 'page')
   }
   await page.reload()
-  await expect(nav.getByRole('link', { name: '召回测试' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('link', { name: '采集任务' })).toHaveAttribute('aria-current', 'page')
   await page.screenshot({ path: info.outputPath('sidebar.png') })
   const system = nav.getByRole('button', { name: '系统管理' })
   await system.click()
@@ -66,7 +66,7 @@ test('折叠侧栏与移动端均可访问，弹出菜单可退出', async ({ pa
     const nav = page.getByRole('navigation', { name: width >= 768 ? '主导航' : '移动导航' })
     const parent = nav.getByRole('button', { name: '知识库管理' })
     await parent.press('Enter')
-    const link = nav.getByRole('link', { name: '文档入库与切片' })
+    const link = nav.getByRole('link', { name: '采集任务' })
     await expect(link).toBeInViewport({ ratio: 1 })
     if (width === 800 || width === 320)
       await page.screenshot({ path: info.outputPath('nav-' + width + '.png') })
@@ -75,7 +75,7 @@ test('折叠侧栏与移动端均可访问，弹出菜单可退出', async ({ pa
     await expect(link).toBeHidden()
     await parent.click()
     await link.click()
-    await expect(page).toHaveURL('/knowledge/documents')
+    await expect(page).toHaveURL('/knowledge/tasks')
     await expect(link).toBeHidden()
     await nav.getByRole('button', { name: '模型中心' }).click()
     await nav.getByRole('link', { name: '模型评估' }).click()
@@ -83,11 +83,33 @@ test('折叠侧栏与移动端均可访问，弹出菜单可退出', async ({ pa
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
+const bookmarks = ['/knowledge/documents', '/knowledge/retrieval']
+for (const path of bookmarks) {
+  test('旧书签 ' + path + ' 转入医疗资料库，刷新保持新入口', async ({ page, api }) => {
+    api.signedIn = true
+    await page.goto(path)
+    await expect(page).toHaveURL('/knowledge/bases')
+    await expect(page).toHaveTitle('医疗资料库 · PatientReplica')
+    await page.reload()
+    await expect(page.getByRole('heading', { name: '医疗资料库' })).toBeVisible()
+    await expect(page.getByRole('link', { name: '医疗资料库' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(page.getByText('敬请期待', { exact: true })).toBeVisible()
+  })
+}
+
 test('匿名用户看不到业务分组，访问占位页需登录', async ({ page }) => {
   await page.goto('/health')
   const nav = page.getByRole('navigation', { name: '主导航' })
   await expect(nav.getByRole('button')).toHaveCount(0)
-  for (const [, , path] of targets) {
+  for (const path of [
+    ...targets.map((item) => item[2]),
+    ...bookmarks,
+    '/knowledge/sources',
+    '/knowledge/literature',
+  ]) {
     await page.goto(path)
     await expect(page).toHaveURL('/login')
     await expect(page.getByText('敬请期待')).toHaveCount(0)

@@ -626,6 +626,266 @@
         "title": "Affiliation",
         "type": "object"
       },
+      "Article": {
+        "properties": {
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "authors": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authors"
+          },
+          "date_precision": {
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "unknown"
+            ],
+            "title": "Date Precision",
+            "type": "string"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "in_epmc": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Epmc"
+          },
+          "journal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal"
+          },
+          "landing_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landing Url"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "license_verified": {
+            "const": false,
+            "default": false,
+            "title": "License Verified",
+            "type": "boolean"
+          },
+          "missing_identifier": {
+            "title": "Missing Identifier",
+            "type": "boolean"
+          },
+          "open_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Access"
+          },
+          "platform": {
+            "const": "europe_pmc",
+            "default": "europe_pmc",
+            "title": "Platform",
+            "type": "string"
+          },
+          "pmcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmcid"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid"
+          },
+          "publication_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Date"
+          },
+          "publication_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Publication Types",
+            "type": "array"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "retraction_status": {
+            "enum": [
+              "not_marked",
+              "unknown"
+            ],
+            "title": "Retraction Status",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version",
+          "host",
+          "source",
+          "id",
+          "pmid",
+          "pmcid",
+          "doi",
+          "title",
+          "authors",
+          "journal",
+          "publisher",
+          "publication_date",
+          "date_precision",
+          "language",
+          "publication_types",
+          "abstract",
+          "open_access",
+          "in_epmc",
+          "license",
+          "retraction_status",
+          "landing_url",
+          "missing_identifier"
+        ],
+        "title": "Article",
+        "type": "object"
+      },
       "BatchDetail": {
         "properties": {
           "batch_name": {
@@ -896,6 +1156,65 @@
         ],
         "type": "string"
       },
+      "Capabilities": {
+        "properties": {
+          "languages": {
+            "default": [
+              "eng"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "licenses": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Licenses",
+            "type": "array"
+          },
+          "page_sizes": {
+            "default": [
+              20,
+              50,
+              100
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Page Sizes",
+            "type": "array"
+          },
+          "publication_types": {
+            "default": [
+              "Systematic Review",
+              "Meta-Analysis",
+              "Practice Guideline",
+              "Guideline"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Publication Types",
+            "type": "array"
+          },
+          "sources": {
+            "default": [
+              "MED"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "title": "Capabilities",
+        "type": "object"
+      },
       "CaptchaImage": {
         "properties": {
           "captcha_id": {
@@ -921,6 +1240,91 @@
           "expires_in"
         ],
         "title": "CaptchaImage",
+        "type": "object"
+      },
+      "ConfigChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "api_base_url": {
+            "description": "公网 HTTPS 地址，只支持 443 端口及无参数的规范路径",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Api Base Url",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\p{C}]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "remark": {
+            "maxLength": 500,
+            "title": "Remark",
+            "type": "string"
+          },
+          "requests_per_second": {
+            "description": "当前每秒仅允许 1 次请求",
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Requests Per Second",
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
+          "website": {
+            "description": "公网 HTTPS 地址，只支持 443 端口及无参数的规范路径",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "title": "ConfigChanges",
+        "type": "object"
+      },
+      "ConnectionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "elapsed_ms": {
+            "minimum": 0.0,
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "tested_at": {
+            "format": "date-time",
+            "title": "Tested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "elapsed_ms",
+          "tested_at",
+          "expires_at"
+        ],
+        "title": "ConnectionResult",
         "type": "object"
       },
       "CreatedAdmin": {
@@ -1394,6 +1798,315 @@
           "version"
         ],
         "title": "DirectoryEdit",
+        "type": "object"
+      },
+      "DiseaseAliases": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "En",
+            "type": "array"
+          },
+          "zh": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Zh",
+            "type": "array"
+          }
+        },
+        "title": "DiseaseAliases",
+        "type": "object"
+      },
+      "DiseaseChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after_enabled": {
+            "title": "After Enabled",
+            "type": "boolean"
+          },
+          "aliases_changed": {
+            "title": "Aliases Changed",
+            "type": "boolean"
+          },
+          "before_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Enabled"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "keywords_changed": {
+            "title": "Keywords Changed",
+            "type": "boolean"
+          },
+          "name_changed": {
+            "title": "Name Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "before_enabled",
+          "after_enabled",
+          "keywords_changed",
+          "aliases_changed",
+          "name_changed"
+        ],
+        "title": "DiseaseChange",
+        "type": "object"
+      },
+      "DiseaseCreate": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "enabled": true,
+            "keywords": [
+              "sample disease"
+            ],
+            "name_zh": "示例疾病"
+          }
+        ],
+        "properties": {
+          "aliases": {
+            "$ref": "#/components/schemas/DiseaseAliases"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "keywords": {
+            "description": "用于标题和摘要检索的公开医学短语，至少一个",
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_zh": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name Zh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name_zh",
+          "keywords"
+        ],
+        "title": "DiseaseCreate",
+        "type": "object"
+      },
+      "DiseaseDetail": {
+        "properties": {
+          "aliases": {
+            "$ref": "#/components/schemas/DiseaseAliases"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_zh": {
+            "title": "Name Zh",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name_zh",
+          "name_en",
+          "aliases",
+          "keywords",
+          "enabled",
+          "version",
+          "updated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DiseaseDetail",
+        "type": "object"
+      },
+      "DiseasePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiseaseDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "DiseasePage",
+        "type": "object"
+      },
+      "DiseasePatch": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "aliases": {
+              "zh": [
+                "示例简称"
+              ]
+            },
+            "version": 1
+          },
+          {
+            "enabled": false,
+            "version": 2
+          }
+        ],
+        "properties": {
+          "aliases": {
+            "$ref": "#/components/schemas/DiseaseAliases",
+            "title": "Aliases"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "keywords": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_zh": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name Zh",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "DiseasePatch",
         "type": "object"
       },
       "DuplicateFile": {
@@ -3048,6 +3761,16 @@
               }
             ]
           },
+          "disease": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiseaseChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3099,6 +3822,16 @@
           "request_id": {
             "title": "Request Id",
             "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "success": {
             "title": "Success",
@@ -4202,6 +4935,95 @@
         "title": "PermissionMenu",
         "type": "object"
       },
+      "PublicDisease": {
+        "properties": {
+          "aliases": {
+            "$ref": "#/components/schemas/DiseaseAliases"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_zh": {
+            "title": "Name Zh",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name_zh",
+          "name_en",
+          "aliases",
+          "keywords"
+        ],
+        "title": "PublicDisease",
+        "type": "object"
+      },
+      "PublicSource": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name",
+          "host",
+          "is_default",
+          "capabilities"
+        ],
+        "title": "PublicSource",
+        "type": "object"
+      },
       "RawRow": {
         "properties": {
           "id": {
@@ -4664,6 +5486,198 @@
         "title": "RoleRow",
         "type": "object"
       },
+      "SearchCount": {
+        "properties": {
+          "disease_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disease Id"
+          },
+          "disease_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disease Version"
+          },
+          "effective_query": {
+            "title": "Effective Query",
+            "type": "string"
+          },
+          "hit_count": {
+            "title": "Hit Count",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "queried_at": {
+            "format": "date-time",
+            "title": "Queried At",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version",
+          "disease_id",
+          "disease_version",
+          "host",
+          "hit_count",
+          "queried_at",
+          "effective_query"
+        ],
+        "title": "SearchCount",
+        "type": "object"
+      },
+      "SearchOptions": {
+        "properties": {
+          "diseases": {
+            "items": {
+              "$ref": "#/components/schemas/PublicDisease"
+            },
+            "title": "Diseases",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "diseases"
+        ],
+        "title": "SearchOptions",
+        "type": "object"
+      },
+      "SearchPage": {
+        "properties": {
+          "cursor_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor Fingerprint"
+          },
+          "cursor_repeated": {
+            "title": "Cursor Repeated",
+            "type": "boolean"
+          },
+          "disease_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disease Id"
+          },
+          "disease_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disease Version"
+          },
+          "effective_query": {
+            "title": "Effective Query",
+            "type": "string"
+          },
+          "hit_count": {
+            "title": "Hit Count",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Article"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "queried_at": {
+            "format": "date-time",
+            "title": "Queried At",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version",
+          "disease_id",
+          "disease_version",
+          "host",
+          "hit_count",
+          "queried_at",
+          "effective_query",
+          "items",
+          "page_size",
+          "next_cursor",
+          "cursor_fingerprint",
+          "cursor_repeated"
+        ],
+        "title": "SearchPage",
+        "type": "object"
+      },
       "SheetDetail": {
         "properties": {
           "data_domain": {
@@ -4931,6 +5945,358 @@
         "title": "SheetRow",
         "type": "object"
       },
+      "SourceChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after_enabled": {
+            "title": "After Enabled",
+            "type": "boolean"
+          },
+          "after_host": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "pattern": "^(?:[a-z0-9-]+\\.)+[a-z]{2,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Host"
+          },
+          "after_timeout": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "After Timeout",
+            "type": "integer"
+          },
+          "after_version": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2147483647.0,
+            "title": "After Version",
+            "type": "integer"
+          },
+          "after_website": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "pattern": "^(?:[a-z0-9-]+\\.)+[a-z]{2,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Website"
+          },
+          "api_changed": {
+            "title": "Api Changed",
+            "type": "boolean"
+          },
+          "before_enabled": {
+            "title": "Before Enabled",
+            "type": "boolean"
+          },
+          "before_host": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "pattern": "^(?:[a-z0-9-]+\\.)+[a-z]{2,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Host"
+          },
+          "before_timeout": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "Before Timeout",
+            "type": "integer"
+          },
+          "before_version": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2147483647.0,
+            "title": "Before Version",
+            "type": "integer"
+          },
+          "before_website": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "pattern": "^(?:[a-z0-9-]+\\.)+[a-z]{2,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Website"
+          },
+          "id": {
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name_changed": {
+            "title": "Name Changed",
+            "type": "boolean"
+          },
+          "remark_changed": {
+            "title": "Remark Changed",
+            "type": "boolean"
+          },
+          "website_changed": {
+            "title": "Website Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "before_version",
+          "after_version",
+          "before_host",
+          "after_host",
+          "before_website",
+          "after_website",
+          "before_enabled",
+          "after_enabled",
+          "api_changed",
+          "website_changed",
+          "name_changed",
+          "remark_changed",
+          "before_timeout",
+          "after_timeout"
+        ],
+        "title": "SourceChange",
+        "type": "object"
+      },
+      "SourceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "api_base_url": {
+            "description": "公网 HTTPS 地址，只支持 443 端口及无参数的规范路径",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Api Base Url",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\p{C}]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "remark": {
+            "maxLength": 500,
+            "title": "Remark",
+            "type": "string"
+          },
+          "requests_per_second": {
+            "description": "当前每秒仅允许 1 次请求",
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Requests Per Second",
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
+          "website": {
+            "description": "公网 HTTPS 地址，只支持 443 端口及无参数的规范路径",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "website",
+          "api_base_url",
+          "timeout_seconds",
+          "requests_per_second",
+          "remark"
+        ],
+        "title": "SourceConfig",
+        "type": "object"
+      },
+      "SourceDetail": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SourceConfig"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前版本与目标最近完成的一次测试，缺失时不能启用"
+          },
+          "source_type": {
+            "const": "europe_pmc",
+            "title": "Source Type",
+            "type": "string"
+          },
+          "test_state": {
+            "enum": [
+              "unavailable",
+              "untested",
+              "pending",
+              "success",
+              "failed"
+            ],
+            "title": "Test State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source_type",
+          "enabled",
+          "version",
+          "updated_by",
+          "created_at",
+          "updated_at",
+          "config",
+          "last_test",
+          "test_state"
+        ],
+        "title": "SourceDetail",
+        "type": "object"
+      },
+      "SourceEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ConfigChanges",
+            "examples": [
+              {
+                "name": "示例来源",
+                "timeout_seconds": 10
+              }
+            ]
+          },
+          "version": {
+            "examples": [
+              1
+            ],
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "config"
+        ],
+        "title": "SourceEdit",
+        "type": "object"
+      },
+      "SourceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "version": {
+            "examples": [
+              1
+            ],
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "enabled"
+        ],
+        "title": "SourceStatus",
+        "type": "object"
+      },
+      "SourceVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "examples": [
+              1
+            ],
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SourceVersion",
+        "type": "object"
+      },
+      "Sources": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Sources",
+        "type": "object"
+      },
       "Success_AdminDetail_": {
         "properties": {
           "code": {
@@ -5155,6 +6521,34 @@
         "title": "Success[CaptchaImage]",
         "type": "object"
       },
+      "Success_ConnectionResult_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionResult"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[ConnectionResult]",
+        "type": "object"
+      },
       "Success_CreatedUser_": {
         "properties": {
           "code": {
@@ -5209,6 +6603,62 @@
           "request_id"
         ],
         "title": "Success[DepartmentDetail]",
+        "type": "object"
+      },
+      "Success_DiseaseDetail_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DiseaseDetail"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[DiseaseDetail]",
+        "type": "object"
+      },
+      "Success_DiseasePage_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DiseasePage"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[DiseasePage]",
         "type": "object"
       },
       "Success_FileDetail_": {
@@ -5883,6 +7333,90 @@
         "title": "Success[RoleDetail]",
         "type": "object"
       },
+      "Success_SearchCount_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SearchCount"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[SearchCount]",
+        "type": "object"
+      },
+      "Success_SearchOptions_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SearchOptions"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[SearchOptions]",
+        "type": "object"
+      },
+      "Success_SearchPage_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SearchPage"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[SearchPage]",
+        "type": "object"
+      },
       "Success_SheetDetail_": {
         "properties": {
           "code": {
@@ -5909,6 +7443,62 @@
           "request_id"
         ],
         "title": "Success[SheetDetail]",
+        "type": "object"
+      },
+      "Success_SourceDetail_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SourceDetail"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[SourceDetail]",
+        "type": "object"
+      },
+      "Success_Sources_": {
+        "properties": {
+          "code": {
+            "const": "SUCCESS",
+            "title": "Code",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Sources"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "request_id"
+        ],
+        "title": "Success[Sources]",
         "type": "object"
       },
       "Success_UploadReceipt_": {
@@ -8256,6 +9846,1558 @@
         "summary": "数据库就绪检查",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/literature-counts": {
+      "get": {
+        "operationId": "count_literature",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Source Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disease_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disease Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disease_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disease Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9999,
+                  "minimum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9999,
+                  "minimum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "languages",
+            "required": false,
+            "schema": {
+              "items": {
+                "const": "eng",
+                "type": "string"
+              },
+              "title": "Languages",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "publication_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "Systematic Review",
+                  "Meta-Analysis",
+                  "Practice Guideline",
+                  "Guideline"
+                ],
+                "type": "string"
+              },
+              "title": "Publication Types",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sources",
+            "required": false,
+            "schema": {
+              "items": {
+                "const": "MED",
+                "type": "string"
+              },
+              "title": "Sources",
+              "type": "array"
+            }
+          },
+          {
+            "description": "尚未核实精确匹配，当前请省略许可条件",
+            "in": "query",
+            "name": "licenses",
+            "required": false,
+            "schema": {
+              "description": "尚未核实精确匹配，当前请省略许可条件",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "title": "Licenses",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open_access",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Open Access",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in_epmc",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "In Epmc",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "UTF-8 JSON 的无填充 base64url。temporary_terms 与病种二选一，extra_terms 可选，各为 1 到 5 个公开医学短语，每条最多 80 字。",
+            "in": "header",
+            "name": "X-Literature-Terms",
+            "required": false,
+            "schema": {
+              "maxLength": 3072,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_SearchCount_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无文献检索权限"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "数据源停用、配置已更新或分页凭据已失效"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求过于频繁",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "来源响应无效、过大或含明确撤稿记录"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、数据源、分页配置、限频或出口不可用"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "来源请求超时"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "查询符合条件的文献数量",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-diseases": {
+      "get": {
+        "operationId": "list_literature_diseases",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DiseasePage_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问或写入来源、CSRF 校验失败"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证或病种服务不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "按中文名和 ID 分页查询病种，含停用项",
+        "tags": [
+          "literature"
+        ]
+      },
+      "post": {
+        "operationId": "create_literature_disease",
+        "parameters": [
+          {
+            "description": "当前会话的 csrf_token",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiseaseCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DiseaseDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问或写入来源、CSRF 校验失败"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "病种名称已存在"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证或病种服务不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "新增病种和检索词",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-diseases/{id}": {
+      "patch": {
+        "description": "提交当前 version 和待修改字段。别名按语言分别替换，英文名可传 null 清空。",
+        "operationId": "update_literature_disease",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "当前会话的 csrf_token",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiseasePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_DiseaseDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无权访问或写入来源、CSRF 校验失败"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "病种不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "病种名称已存在或版本冲突，请刷新后核对"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证或病种服务不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "修改病种、检索词或启停状态",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-options": {
+      "get": {
+        "operationId": "get_literature_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_SearchOptions_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无文献检索权限"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、数据源、分页配置、限频或出口不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "读取可用数据源和病种检索词",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-results": {
+      "get": {
+        "operationId": "list_literature_results",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Source Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disease_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disease Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disease_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disease Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9999,
+                  "minimum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9999,
+                  "minimum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "languages",
+            "required": false,
+            "schema": {
+              "items": {
+                "const": "eng",
+                "type": "string"
+              },
+              "title": "Languages",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "publication_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "Systematic Review",
+                  "Meta-Analysis",
+                  "Practice Guideline",
+                  "Guideline"
+                ],
+                "type": "string"
+              },
+              "title": "Publication Types",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sources",
+            "required": false,
+            "schema": {
+              "items": {
+                "const": "MED",
+                "type": "string"
+              },
+              "title": "Sources",
+              "type": "array"
+            }
+          },
+          {
+            "description": "尚未核实精确匹配，当前请省略许可条件",
+            "in": "query",
+            "name": "licenses",
+            "required": false,
+            "schema": {
+              "description": "尚未核实精确匹配，当前请省略许可条件",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "title": "Licenses",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open_access",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Open Access",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in_epmc",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "In Epmc",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "enum": [
+                20,
+                50,
+                100
+              ],
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "UTF-8 JSON 的无填充 base64url。temporary_terms 与病种二选一，extra_terms 可选，各为 1 到 5 个公开医学短语，每条最多 80 字。",
+            "in": "header",
+            "name": "X-Literature-Terms",
+            "required": false,
+            "schema": {
+              "maxLength": 3072,
+              "type": "string"
+            }
+          },
+          {
+            "description": "上一页的 next_cursor，首次请求省略，15 分钟内仅供原会话及同一条件使用。",
+            "in": "header",
+            "name": "X-Literature-Cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_SearchPage_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "无文献检索权限"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "数据源停用、配置已更新或分页凭据已失效"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求过于频繁",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "来源响应无效、过大或含明确撤稿记录"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、数据源、分页配置、限频或出口不可用"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "来源请求超时"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "按条件查询一页原文元数据",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-sources": {
+      "get": {
+        "operationId": "list_literature_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_Sources_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "权限不足、来源或 CSRF 校验失败"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、来源、限频或出口不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "查看数据源和当前版本最近测试状态",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-sources/{id}": {
+      "patch": {
+        "description": "只提交变更字段。更换 API 地址须另有启停权限，保存时自动停用。配置变更后须重新测试。",
+        "operationId": "update_literature_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_SourceDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "权限不足、来源或 CSRF 校验失败"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "数据源不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "版本冲突、测试已被替代或需重新测试"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、来源、限频或出口不可用"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "解析、建连或读取超时"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "按版本更新数据源配置",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-sources/{id}/status": {
+      "patch": {
+        "description": "仅当前版本最近一次成功的测试在 15 分钟内允许启用。停用无需测试。",
+        "operationId": "set_literature_source_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_SourceDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "权限不足、来源或 CSRF 校验失败"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "数据源不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "版本冲突、测试已被替代或需重新测试"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、来源、限频或出口不可用"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "启用或停用数据源",
+        "tags": [
+          "literature"
+        ]
+      }
+    },
+    "/api/v1/literature-sources/{id}/test": {
+      "post": {
+        "description": "只以固定公开词 COPD 测试计数协议，不会启用数据源。仅最新测试有效。",
+        "operationId": "test_literature_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success_ConnectionResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请重新登录"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "权限不足、来源或 CSRF 校验失败"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "数据源不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "版本冲突、测试已被替代或需重新测试"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "参数校验失败"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求过于频繁",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "服务内部错误"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "来源返回无效响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "认证、来源、限频或出口不可用"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "解析、建连或读取超时"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "测试已保存版本的连接",
+        "tags": [
+          "literature"
         ]
       }
     },
@@ -12762,6 +15904,62 @@
                       ],
                       "key": "data_center",
                       "name": "数据中心"
+                    },
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "code": "literature.search",
+                              "name": "检索及查看文献",
+                              "requires": []
+                            },
+                            {
+                              "code": "literature.manage_diseases",
+                              "name": "维护病种与关键词",
+                              "requires": [
+                                "literature.search"
+                              ]
+                            }
+                          ],
+                          "key": "literature",
+                          "name": "文献检索"
+                        },
+                        {
+                          "children": [
+                            {
+                              "code": "literature_sources.view",
+                              "name": "查看数据源",
+                              "requires": []
+                            },
+                            {
+                              "code": "literature_sources.edit",
+                              "name": "编辑数据源配置",
+                              "requires": [
+                                "literature_sources.view"
+                              ]
+                            },
+                            {
+                              "code": "literature_sources.test",
+                              "name": "测试连接",
+                              "requires": [
+                                "literature_sources.view"
+                              ]
+                            },
+                            {
+                              "code": "literature_sources.change_status",
+                              "name": "启用及停用数据源",
+                              "requires": [
+                                "literature_sources.view"
+                              ]
+                            }
+                          ],
+                          "key": "literature_sources",
+                          "name": "数据源管理"
+                        }
+                      ],
+                      "key": "knowledge",
+                      "name": "知识库管理"
                     }
                   ],
                   "message": "操作成功",

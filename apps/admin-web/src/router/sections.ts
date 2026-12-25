@@ -5,6 +5,9 @@ export interface NavigationGroup {
 
 export const institutionsPath = '/medical-institutions'
 export const odsPath = '/ods'
+export const literaturePath = '/knowledge/literature'
+export const sourcesPath = '/knowledge/sources'
+export const basesPath = '/knowledge/bases'
 export const systemGroup = {
   title: '系统管理',
   items: [
@@ -36,16 +39,17 @@ export const sections: NavigationGroup[] = [
   {
     title: '知识库管理',
     items: [
-      { title: '知识库列表', path: '/knowledge/bases' },
-      { title: '文档入库与切片', path: '/knowledge/documents' },
-      { title: '召回测试', path: '/knowledge/retrieval' },
+      { title: '数据源管理', path: sourcesPath },
+      { title: '文献检索', path: literaturePath },
+      { title: '采集任务', path: '/knowledge/tasks' },
+      { title: '医疗资料库', path: basesPath },
     ],
   },
 ]
 
 export const upcomingRoutes = sections.flatMap((group) =>
   group.items.flatMap((item) =>
-    item.path && item.path !== institutionsPath && item.path !== odsPath
+    item.path && ![institutionsPath, odsPath, literaturePath, sourcesPath].includes(item.path)
       ? [
           {
             path: item.path,

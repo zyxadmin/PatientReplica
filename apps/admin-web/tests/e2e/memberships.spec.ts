@@ -236,6 +236,17 @@ test('开户支持跨页部门与角色、多部门、空角色与禁用保护',
     ],
   })
 })
+async function saveMemberships(page: Page) {
+  const d = page.getByRole('dialog')
+  const target = new URL('/api/v1/admin-users/55', page.url()).href
+  const [patch] = await Promise.all([
+    page.waitForEvent('requestfinished', (r) => r.method() === 'PATCH' && r.url() === target),
+    btn(d, '保存').click(),
+  ])
+  expect((await patch.response())?.status()).toBe(200)
+  await expect(btn(d, '保存')).toHaveCount(0)
+  await expect(d.getByRole('heading', { name: '账号详情', exact: true })).toBeVisible()
+}
 test('降权预览只含有效角色，保留停用关系，一次保存资料身份和归属', async ({ page, api }, info) => {
   const { writes } = await users(page, api)
   const d = await edit(page)
@@ -250,8 +261,9 @@ test('降权预览只含有效角色，保留停用关系，一次保存资料�
   await page.setViewportSize({ width: 390, height: 844 })
   await preview.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('preview.png') })
-  await btn(d, '保存').click()
+  await saveMemberships(page)
   await expect(d.getByText('部门与角色')).toBeVisible()
+  await expect(d.getByText('研发部 · 研发员', { exact: true })).toBeVisible()
   expect(writes).toEqual([
     {
       version: 8,
@@ -270,7 +282,10 @@ test('资料单改省略归属，退出部门提示关联角色，可取消、�
   const { writes } = await users(page, api)
   const d = await edit(page)
   await d.getByLabel('姓名', { exact: true }).fill('林晓')
-  await btn(d, '保存').click()
+  await saveMemberships(page)
+  await expect(d.getByText('林晓', { exact: true })).toBeVisible()
+  await expect(d).toContainText('数据部')
+  await expect(d).toContainText('旧部门（停用）')
   await reopen(page)
   expect(writes).toEqual([{ version: 8, real_name: '林晓' }])
   await box(d, '数据部').click()
@@ -283,8 +298,9 @@ test('资料单改省略归属，退出部门提示关联角色，可取消、�
     await box(d, name).click()
     await btn(d, '确认移除').click()
   }
-  await btn(d, '保存').click()
+  await saveMemberships(page)
   await expect(d.getByText('部门与角色')).toBeVisible()
+  await expect(d.getByText('未分配部门', { exact: true })).toBeVisible()
   expect(writes.slice(1)).toEqual([{ version: 9, memberships: [] }])
   await btn(d, '关闭').click()
   await expect(page.getByRole('table')).toContainText('林晓')
@@ -306,9 +322,21 @@ test('归属冲突后显式重读，旧草稿不会覆盖新关系', async ({ pa
   await expect(box(d, '研发部')).not.toBeChecked()
   await expect(box(d, '数据部')).not.toBeChecked()
   expect(writes).toHaveLength(1)
+  expect(writes[0]).toEqual({
+    version: 8,
+    memberships: expect.arrayContaining([
+      { department_id: dept, role_ids: [role, '11'] },
+      { department_id: '3', role_ids: ['13'] },
+      { department_id: '2', role_ids: [] },
+    ]),
+  })
+  expect(writes[0]?.memberships).toHaveLength(3)
   s.reject = undefined
   await box(d, '研发部').check()
-  await btn(d, '保存').click()
+  await saveMemberships(page)
   await expect(d.getByText('部门与角色')).toBeVisible()
+  await expect(d.getByText('研发部 · 未分配角色', { exact: true })).toBeVisible()
+  await expect(d).not.toContainText(/数据部|旧部门/)
+  expect(writes).toHaveLength(2)
   expect(writes[1]).toEqual({ version: 16, memberships: [{ department_id: '2', role_ids: [] }] })
 })

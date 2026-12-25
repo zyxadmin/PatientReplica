@@ -35,6 +35,7 @@ from tests.integration.rbac.test_access_contract import (
     ACCOUNT_WRITES,
     BASIC,
     DIRECTORY,
+    LITERATURE,
     MI,
     PREFIX,
     READS,
@@ -81,6 +82,7 @@ async def test_registered_routes_and_export():
         BASIC
         | SYSTEM
         | DIRECTORY
+        | LITERATURE
         | ACCOUNT_WRITES
         | READS
         | {
@@ -102,7 +104,7 @@ async def test_registered_routes_and_export():
         if isinstance(c.original_route, APIRoute)
         for method in c.methods
     ]
-    assert len(actual) == len(expected) == 58 and set(actual) == expected
+    assert len(actual) == len(expected) == 68 and set(actual) == expected
     doc = app.openapi()
     public = {
         (method.upper(), path): op
@@ -110,9 +112,19 @@ async def test_registered_routes_and_export():
         for method, op in item.items()
     }
     assert public.keys() == expected
-    assert len({op["operationId"] for op in public.values()}) == 58
+    assert len({op["operationId"] for op in public.values()}) == 68
     for (verb, path), op in public.items():
-        if path.startswith((PREFIX + "/ods/", PREFIX + MI)):
+        if path.startswith(
+            (
+                PREFIX + "/ods/",
+                PREFIX + MI,
+                PREFIX + "/literature-diseases",
+                PREFIX + "/literature-sources",
+                PREFIX + "/literature-options",
+                PREFIX + "/literature-counts",
+                PREFIX + "/literature-results",
+            )
+        ):
             assert op["security"] == [{"AdminSession": []}]
             assert {"401", "403", "422", "503"} <= op["responses"].keys()
             if verb != "GET":

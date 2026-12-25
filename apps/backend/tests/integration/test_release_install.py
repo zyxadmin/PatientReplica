@@ -13,14 +13,16 @@ from tests.integration import test_ods_launch as launch
 from tests.integration import test_quickstart as quick
 from tests.integration.test_local_first_admin import stack as local_stack  # noqa: F401
 
-HEAD = "20261222_02"
+HEAD = "20261224_01"
+IDENTITY = "20261222_02"
 SCHEMA = "20261222_01"
 
 
 def test_release_revision():
     scripts = ScriptDirectory(str(quick.ROOT / "apps/backend/migrations"))
     assert scripts.get_heads() == [HEAD]
-    assert scripts.get_revision(HEAD).down_revision == SCHEMA
+    assert scripts.get_revision(HEAD).down_revision == IDENTITY
+    assert scripts.get_revision(IDENTITY).down_revision == SCHEMA
     assert scripts.get_revision(SCHEMA).down_revision == launch.HEAD
     assert scripts.get_revision(launch.HEAD).down_revision == "20261218_03"
 
@@ -31,6 +33,7 @@ def check_current_install(stack):
     assert {"departments", "roles", "user_departments", "user_roles", "role_permissions"} <= set(
         stack.sql("SHOW TABLES").splitlines()
     )
+    assert {"literature_source", "literature_disease"} <= set(stack.sql("SHOW TABLES").splitlines())
     columns = stack.sql("SHOW COLUMNS FROM raw_import_task")
     assert {
         "dispatch_attempts",

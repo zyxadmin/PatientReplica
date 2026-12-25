@@ -37,7 +37,7 @@ def test_model_matches_mysql_and_only_empty_downgrade(isolated, monkeypatch):  #
     with pytest.raises(RuntimeError, match="populated RBAC"):
         command.downgrade(config, OLD)
     assert sql(isolated, "SELECT id,is_admin FROM admin_users") == [(11, 1)]
-    assert sql(isolated, "SELECT version_num FROM alembic_version") == [("20261222_02",)]
+    assert sql(isolated, "SELECT version_num FROM alembic_version") == [("20261224_01",)]
     assert asyncio.run(local_setup.database_state(isolated, check_columns=True)) == "existing"
     sql(isolated, "UPDATE admin_users SET status=0")
     with pytest.raises(RuntimeError, match="No active administrator"):

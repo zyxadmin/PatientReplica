@@ -145,6 +145,15 @@ async def test_validation_contract_and_production_routes(application, client):
         "/api/v1/ods/import-tasks/{task_id}",
         "/api/v1/ods/import-errors",
         "/api/v1/ods/import-errors/{error_id}",
+        "/api/v1/literature-diseases",
+        "/api/v1/literature-diseases/{id}",
+        "/api/v1/literature-options",
+        "/api/v1/literature-counts",
+        "/api/v1/literature-results",
+        "/api/v1/literature-sources",
+        "/api/v1/literature-sources/{id}",
+        "/api/v1/literature-sources/{id}/test",
+        "/api/v1/literature-sources/{id}/status",
     }
 
 

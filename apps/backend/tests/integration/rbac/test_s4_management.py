@@ -125,7 +125,10 @@ async def test_tree_and_replace(api, rabbit):
     menus = body(await api.client.get(TREE, headers=api.admin))
     op = create_app().openapi()["paths"][PREFIX + TREE]["get"]
     assert menus == op["responses"]["200"]["content"]["application/json"]["example"]["data"]
-    assert len(menus) == 1
+    assert len(menus) == 2
+    assert menus[1]["name"] == "知识库管理"
+    added = [leaf for group in menus[1]["children"] for leaf in group["children"]]
+    assert len(added) == 6
     assert (menus[0]["key"], menus[0]["name"]) == ("data_center", "数据中心")
     groups = menus[0]["children"]
     assert [(g["key"], g["name"]) for g in groups] == [
@@ -141,7 +144,7 @@ async def test_tree_and_replace(api, rabbit):
         "原始数据管理": {c for c in REQUIRES if c.startswith("ods.")},
     }
     assert len(leaves) == 9 and all(leaf["name"] for leaf in leaves)
-    assert {leaf["code"]: tuple(leaf["requires"]) for leaf in leaves} == REQUIRES
+    assert {leaf["code"]: tuple(leaf["requires"]) for leaf in leaves + added} == REQUIRES
     await api.write("INSERT INTO role_permissions VALUES(10,'retired.read')")
     await permissions(api, api.user, [])
     detail = body(await api.client.get(R + "/10", headers=api.admin))

@@ -4,7 +4,7 @@
 
 | 场景 | 配置入口 | Compose 管理的服务 |
 | --- | --- | --- |
-| 本机快速体验 | [根目录 compose.yaml](../compose.yaml) | Nginx 管理前端、MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker、ODS Worker 和巡检 |
+| 本机快速体验 | [根目录 compose.yaml](../compose.yaml) | Nginx 管理前端、MySQL、Redis、RabbitMQ、API、文献出口、普通 Worker、操作日志 Worker、ODS Worker 和巡检 |
 | 本地容器开发 | [start-local.ps1](start-local.ps1) 合并 [compose.backend.yaml](compose.backend.yaml) 和 [compose.local.yaml](compose.local.yaml) | MySQL、Redis、RabbitMQ、API、普通 Worker、操作日志 Worker、ODS Worker 和巡检 |
 | 本机 Python 开发 | [compose.dev.yaml](compose.dev.yaml)，按[后端说明](../apps/backend/README.md)第 3 节使用 | MySQL，另可通过 `redis` profile 启动 Redis。API 在宿主机运行，日志投递需另备 Broker 和日志 Worker |
 | 生产单机 | [compose.backend.yaml](compose.backend.yaml) 和 [compose.prod.yaml](compose.prod.yaml) | RabbitMQ、API、普通 Worker、操作日志 Worker。MySQL 和 Redis 由外部提供 |
@@ -15,7 +15,7 @@
 
 ## 根目录一键启动
 
-适用于个人开发机上的 Docker Desktop Linux 引擎。使用本机上下文，避免设置 `DOCKER_HOST`、`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 或 `COMPOSE_PROFILES` 覆盖默认行为。默认项目名为 `patientreplica-quickstart`，同一台机器的多个检出目录会共用这个项目名。请勿与其他副本同时执行启动、停机或迁移。首次构建需访问 Docker Hub、GHCR、PyPI 和 npm。
+适用于个人开发机上的 Docker Desktop Linux 引擎。使用本机上下文，避免设置 `DOCKER_HOST`、`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 或 `COMPOSE_PROFILES` 覆盖默认行为。默认项目名为 `patientreplica-quickstart`，同一台机器的多个检出目录会共用这个项目名。请勿与其他副本同时执行启动、停机或迁移。首次构建需访问 Docker Hub、GHCR、PyPI、npm 和 Debian 官方仓库。
 
 从项目根目录执行以下命令。
 
@@ -24,7 +24,7 @@ docker compose up -d --build
 docker compose ps -a
 ```
 
-首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余九个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
+首次启动会先由 `seed` 生成各服务的随机凭据和独立签名密钥。MySQL 健康后，`prepare` 核对公钥和数据库版本，仅对该项目的全新空库运行 Alembic 迁移。API 启动时创建本地管理员。两个准备服务正常完成后显示 `Exited (0)`。其余十个服务应处于 `healthy` 状态。前端使用容器内 Node.js 24 和 pnpm 11.25.0 构建，Nginx 同源转发 `/api/`。只发布本机回环端口 8080，浏览器使用 [localhost:8080](http://localhost:8080/login)，请勿替换主机名或端口。
 
 根目录 Compose 构建前端时，默认将 `VITE_ODS_RETRY_FAILED_ROWS`、`VITE_ODS_RESCAN`、`VITE_ODS_VOID_FILE` 和 `VITE_ODS_VOID_BATCH` 设为 `true`，无需手动设置。失败行重试和重新扫描需要 `ods.reprocess`，文件和批次作废需要 `ods.void`。开关不会授予账号权限，也不会自动执行操作。
 
@@ -47,6 +47,23 @@ docker compose run --rm --no-deps first-password
 | `QUICKSTART_CREDENTIALS` 或 `QUICKSTART_DATABASE` | 核对项目名、密钥卷、数据库卷和 MySQL 公钥是否来自同一套备份。不要单独重建凭据 |
 
 用 `docker compose logs --tail 50 seed prepare api` 定位启动错误。只分享脱敏信息。运行 `docker compose down` 停止项目并保留卷。重建时使用原项目名、整套密钥卷和数据卷。不要在有数据的项目执行 `down -v`。此入口不替代生产部署。
+
+### 文献出口与分页密钥
+
+仅适用于根 Compose 快速启动。构建时从 Debian Bookworm 官方 HTTPS 仓库按发行版签名安装 nftables，实际版本见构建记录。启动后，`literature-egress` 单独联网，无宿主端口，只有 API 与它共享通信卷。仅在这个容器内建立出站规则，随后以 10001 身份运行。它没有数据库、登录或分页密钥卷。Docker 管理员及宿主机仍需可信。联机操作需遵守目标站点的使用条款。
+
+**新装和日常使用**　按上方命令启动即可。检查 `docker compose ps -a` 里的 API、出口及日志消费者。出口就绪只表明本地通道可用。用有权限的账号在数据源管理中确认接收方，手动测试连接，在 15 分钟内启用。再用公开词查数量并查看列表。重启不触发外发或自动启用。网络不支持隔离时，登录和病种维护仍可用。文献请求不会切换到不受控的出口。
+
+**自定义公网地址**　只支持符合现有 Europe PMC 查询和返回格式的 HTTPS 基址。无需维护站点白名单。如存在组织自用公网网段，在项目环境中给 `LITERATURE_PROTECTED_NETWORKS` 设置 JSON 格式 CIDR 数组，个人电脑无额外保护要求时保持默认 `[]`。变更后同步重建 API 与出口，验证拒绝样例并重新测试。DNS 如返回内网、保留或代理测试地址，应先核查实际网络解析。请勿关闭校验、强行放行或把密钥贴到配置文件中。
+
+**已有安装**　先核对正在运行的 Compose 项目名、原配置文件顺序、服务镜像 ID、卷归属、数据库版本、数据源状态及未完成写入。使用原项目名和完整的配置链。旧实例引用历史构建目录时，单独追加覆盖文件，明确指向同一候选的 API 和出口镜像、专属网络、通信卷与密钥卷。通过 `config` 在私有终端确认合并结果，勿把展开的环境变量输出到共享日志。禁止以默认项目接管旧卷。
+
+1. 确认已有文献表且迁移版本为 `20261224_01`。本次出口增量不改表。若尚未升级数据库，另按[后端迁移说明](../apps/backend/README.md#文献检索表升级)操作。
+2. 先验证临时环境、匹配备份及恢复，再按授权停写，记录保留的镜像和卷。首装后端与出口目标可用 `docker compose build seed literature-egress` 构建。下列命令仅是默认项目示例。自定义实例须逐条带上原项目参数及完整文件链，并在切换前核对服务名与镜像。
+3. 在已有依赖健康的前提下，先运行 `docker compose up -d --no-deps --no-build literature-egress`，确认就绪，再运行 `docker compose up -d --no-deps --no-build api`。检查 API 就绪、原账号访问、授权、原地址、日志消费及应用入口。正常后恢复写入。不得为切换出口重建 MySQL。
+4. 出现异常先关闭新出口，保留日志与原卷。切回已记录的上一组配置和 API 镜像，按原项目仅重建受影响服务。核对原有入口和数据，保留已发生的审计。回退至旧版本后文献外发仍应关闭。
+
+**密钥和恢复**　API 启动时只在文献专卷及关联标记都为空的情况下首次生成密钥。将 `literature-key` 和原 `api-keys` 作为一组随数据和其他凭据做私有备份，保留所有者与权限。通信卷 `literature-ipc` 只承载运行时套接字，不能从备份恢复旧套接字。丢失单卷、关联不匹配或中断时保持原件，排查 `PAGINATION_UNAVAILABLE`，从同一时点恢复两卷，再核对旧登录及分页。不要只删除标记或密钥。确需轮换时先停写、备份，另备空白分页卷与包含全部原登录材料且移除旧文献标记的配套副本，经授权后整组切换。新密钥使旧翻页凭据失效，需重新查首页。失败则整组回退。
 
 ## 本地开发
 
@@ -99,7 +116,9 @@ $localArgs = @{}
 }
 ```
 
-正常升级起点是 `20261221_01`。更早的库先评估前序迁移。若停在 `20261222_01`，先核实结构迁移完成，再沿用原先批准的 ID。遇到未知版本、缺表或部分 DDL 已提交时保持停写，按[后端迁移说明](../apps/backend/README.md#rbac-首次迁移)核对和恢复，禁止强行标记版本或删除卷。
+首次升级 RBAC 的起点是 `20261221_01`。更早的库先评估前序迁移。若停在 `20261222_01`，先核实结构迁移完成，再沿用原先批准的 ID。遇到未知版本、缺表或部分 DDL 已提交时保持停写，按[后端迁移说明](../apps/backend/README.md#rbac-首次迁移)核对和恢复，禁止强行标记版本或删除卷。
+
+已完成 `20261222_02` 的数据库跳过下方首次指定管理员的步骤。按[文献检索表升级说明](../apps/backend/README.md#文献检索表升级)先停写、核验授权与备份，再使用目标镜像执行 `alembic upgrade head`、`alembic current` 和 `alembic check`。核对原有管理员、角色和授权不变，两张文献表与初始数据正确。失败时保留现场，按授权恢复或向前修复，禁止自动降级删表。
 
 经授权确认一个已启用的现有账号后，在同一 PowerShell 会话中执行。账号 ID 由迁移程序再次校验。
 
@@ -115,7 +134,7 @@ $localArgs = @{}
 }
 ```
 
-确认版本为目标镜像的 head、本次为 `20261222_02`，账号总数未变且仅指定账号取得管理员身份，再运行 `./deploy/start-local.ps1 up @localArgs`。验证管理员登录和普通账号权限。失败时保持停写，先核对版本、表结构和账号状态，勿用旧版服务接入已升级的库。
+确认版本为目标镜像的 head，本次为 `20261224_01`。首次升级 RBAC 须核对账号总数未变且仅指定账号取得管理员身份。核对文献表和授权后再运行 `./deploy/start-local.ps1 up @localArgs`。验证管理员登录和普通账号权限。确认日志 Worker 已兼容后再开放病种写入，避免混版编辑角色授权。失败时保持停写，先核对版本、表结构和账号状态，勿用旧版服务接入已升级的库。
 
 ### 日常运行
 

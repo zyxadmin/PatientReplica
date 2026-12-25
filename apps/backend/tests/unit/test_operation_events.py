@@ -4,6 +4,14 @@ import pytest
 from pydantic import ValidationError
 
 ACTIONS = {
+    "literature_sources.update": ("literature_sources", "编辑数据源配置"),
+    "literature_sources.test": ("literature_sources", "测试连接"),
+    "literature_sources.enable": ("literature_sources", "启用数据源"),
+    "literature_sources.disable": ("literature_sources", "停用数据源"),
+    "literature_diseases.create": ("literature_diseases", "新增病种"),
+    "literature_diseases.update": ("literature_diseases", "编辑病种"),
+    "literature_diseases.enable": ("literature_diseases", "启用病种"),
+    "literature_diseases.disable": ("literature_diseases", "停用病种"),
     "admin_users.update_memberships": ("admin_users", "调整账号归属"),
     "departments.create": ("departments", "创建部门"),
     "departments.update": ("departments", "编辑部门"),
@@ -61,7 +69,7 @@ def test_wire_contract():
     from app.modules.operation_logs.events import DEFINITIONS, Event
 
     assert {d.action: (d.module, d.name) for d in DEFINITIONS.values()} == ACTIONS
-    assert len(DEFINITIONS) == 30
+    assert len(DEFINITIONS) == 38
     changes = {
         "admin_users.update": {"changed_fields": ["phone"]},
         "admin_users.enable": {"status": 1},
@@ -70,6 +78,14 @@ def test_wire_contract():
         "admin_users.revoke_admin": {"is_admin": False},
     }
     for action in ACTIONS:
+        if action.startswith(("literature_diseases.", "literature_sources.")):
+            assert DEFINITIONS[action].record_failure
+            # Verify real successful events in the MySQL HTTP tests.
+            with pytest.raises(ValidationError):
+                Event.model_validate(
+                    payload() | dict(action=action, details={"id": "1", "keywords": ["private"]})
+                )
+            continue
         if action == "admin_users.update_memberships":
             details = dict(
                 id="11",

@@ -6,7 +6,7 @@ import 'element-plus/es/components/drawer/style/css'
 import 'element-plus/es/components/switch/style/css'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { useAdminRead } from '@/composables/useAdminRead'
-import { useAuthStore } from '@/stores/useAuthStore'
+import { RequestNotStarted, useAuthStore } from '@/stores/useAuthStore'
 import { RequestError } from '@/utils/request'
 import {
   createInstitution,
@@ -34,6 +34,8 @@ const auth = useAuthStore()
 const visible = ref(true)
 const discard = ref(false)
 const saving = ref(false)
+const unconfirmed = ref(false)
+const locked = computed(() => saving.value || unconfirmed.value)
 const blocked = ref(false)
 const message = ref('')
 const original = ref<InstitutionDetail>()
@@ -89,12 +91,12 @@ function leave() {
   visible.value = false
 }
 function closed() {
-  if (blocked.value) emit('stale')
+  if (blocked.value || unconfirmed.value) emit('stale')
   emit('closed')
 }
 
 async function save() {
-  if (saving.value || blocked.value || !code.value || !visible.value) return
+  if (locked.value || blocked.value || !code.value || !visible.value) return
   const value = draft.value
   message.value = ''
   fieldErrors.value = {
@@ -132,9 +134,21 @@ async function save() {
     emit('saved', saved.institution_code)
   } catch (e) {
     if (lifetime.signal.aborted || !auth.user) return
-    if (e instanceof RequestError && e.code === 'INSTITUTION_NAME_CONFLICT') {
+    if (e instanceof RequestNotStarted) message.value = e.message
+    else if (
+      !(e instanceof RequestError) ||
+      !e.status ||
+      e.status >= 500 ||
+      e.status === 408 ||
+      e.code === 'INVALID_RESPONSE'
+    ) {
+      unconfirmed.value = true
+      message.value = auth.canReadInstitutions
+        ? '保存结果无法确认，请关闭后核对列表和详情，避免重复提交。'
+        : '保存结果无法确认，请联系管理员核对，避免重复提交。'
+    } else if (e.code === 'INSTITUTION_NAME_CONFLICT') {
       fieldErrors.value.name = '机构名称已存在，请使用其他名称'
-    } else if (e instanceof RequestError && e.code === 'INSTITUTION_DISABLED') blocked.value = true
+    } else if (e.code === 'INSTITUTION_DISABLED') blocked.value = true
     else message.value = writeError(e)
   } finally {
     saving.value = false
@@ -180,7 +194,7 @@ async function save() {
             ref="nameInput"
             v-model="draft.institution_name"
             maxlength="128"
-            :disabled="saving"
+            :disabled="locked"
             aria-required="true"
             placeholder="请输入机构全称"
             @input="fieldErrors.name = undefined"
@@ -194,7 +208,7 @@ async function save() {
             ref="typeInput"
             v-model="draft.institution_type"
             aria-label="机构类型"
-            :disabled="saving"
+            :disabled="locked"
             placeholder="请选择机构类型"
             @change="fieldErrors.type = undefined"
           >
@@ -212,7 +226,7 @@ async function save() {
             id="mi-grade"
             v-model="draft.hospital_grade"
             aria-label="医院等级"
-            :disabled="saving"
+            :disabled="locked"
             clearable
             :value-on-clear="null"
             placeholder="请选择医院等级"
@@ -234,7 +248,7 @@ async function save() {
             filterable
             clearable
             :value-on-clear="''"
-            :disabled="saving"
+            :disabled="locked"
             placeholder="请选择省份"
             @change="draft.city = ''"
           >
@@ -250,7 +264,7 @@ async function save() {
             filterable
             clearable
             :value-on-clear="''"
-            :disabled="saving || (!draft.province && !draft.city)"
+            :disabled="locked || (!draft.province && !draft.city)"
             placeholder="请选择城市"
           >
             <ElOption v-for="city in cities" :key="city" :value="city" />
@@ -264,7 +278,7 @@ async function save() {
           ><ElInput
             id="mi-contact"
             v-model="draft.contact_name"
-            :disabled="saving"
+            :disabled="locked"
             maxlength="64"
             placeholder="请输入联系人姓名"
           />
@@ -275,7 +289,7 @@ async function save() {
             id="mi-phone"
             ref="phoneInput"
             v-model="draft.contact_phone"
-            :disabled="saving"
+            :disabled="locked"
             maxlength="32"
             placeholder="手机号或座机，可含分机"
             @input="fieldErrors.phone = undefined"
@@ -292,10 +306,10 @@ async function save() {
             v-model="draft.status"
             :active-value="1"
             :inactive-value="0"
-            :disabled="saving"
+            :disabled="locked"
             aria-label="机构状态"
             @keydown.space.prevent
-            @keyup.space.prevent="!saving && (draft.status = draft.status === 1 ? 0 : 1)"
+            @keyup.space.prevent="!locked && (draft.status = draft.status === 1 ? 0 : 1)"
           />{{ draft.status ? '启用' : '停用' }}</template
         >
       </div>
@@ -304,7 +318,7 @@ async function save() {
         id="mi-remark"
         type="textarea"
         v-model="draft.remark"
-        :disabled="saving"
+        :disabled="locked"
         :rows="4"
         maxlength="255"
         show-word-limit
@@ -321,6 +335,7 @@ async function save() {
           native-type="submit"
           form="institution-form"
           :loading="saving"
+          :disabled="unconfirmed"
           >保存</ElButton
         >
       </div>

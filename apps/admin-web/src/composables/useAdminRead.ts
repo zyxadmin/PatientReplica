@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
-import { useAuthStore } from '@/stores/useAuthStore'
+import { RequestNotStarted, useAuthStore } from '@/stores/useAuthStore'
 import { RequestError } from '@/utils/request'
 
 // 列表、详情和下拉各自管理请求，登录生命周期由现有 Store 统一控制。
@@ -28,7 +28,8 @@ export function useAdminRead(notFound = '管理员不存在') {
     } catch (e) {
       if (controller.signal.aborted || !auth.user) return
       if (e instanceof RequestError) {
-        if (e.code === 'CANCELED') return
+        // 仍有效的读取若在鉴权阶段未发出，显示错误并等待用户手动重试。
+        if (e.code === 'CANCELED' && !(e instanceof RequestNotStarted)) return
         if (e.status === 404) error.value = notFound
         else if (e.status === 422) error.value = '查询条件无效，请检查输入格式'
         else error.value = e.message

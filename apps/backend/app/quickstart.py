@@ -15,10 +15,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import text
 
-from app.core.config import Settings
+from app.core.config import PROTECTED_NETWORKS, Settings
 from app.core.security import generate_initial_password, hash_password, verify_password
 from app.db.mysql import create_engine
 from app.local_setup import MissingOriginals, database_state
+from app.modules.literature.cursor_key import local_key
 
 KEYS = Path("/run/keys")
 DB = Path("/run/db-client")
@@ -218,6 +219,15 @@ def api() -> None:
 
     from app.main import app
 
+    # No direct outbound path or inherited pagination secret in the local launcher.
+    os.environ["LITERATURE_EGRESS_VERIFIED"] = "false"
+    os.environ.pop("LITERATURE_CURSOR_KEY", None)
+    if "LITERATURE_PROTECTED_NETWORKS" in os.environ:
+        try:
+            PROTECTED_NETWORKS.validate_json(os.environ["LITERATURE_PROTECTED_NETWORKS"])
+        except ValueError:
+            os.environ.pop("LITERATURE_PROTECTED_NETWORKS")
+            os.environ["LITERATURE_EGRESS_SOCKET"] = ""
     with locked(KEYS):
         current = state()
         request = ""
@@ -226,6 +236,12 @@ def api() -> None:
             GRANT.rename(KEYS / "installed")
         elif current != "existing":
             raise Refusal("QUICKSTART_NO_ADMIN: review the database before restarting")
+        if os.environ.get("LITERATURE_EGRESS_SOCKET") == "/run/literature/egress.sock":
+            key = local_key(KEYS)
+            if key is not None:
+                os.environ["LITERATURE_CURSOR_KEY"] = key
+            else:
+                print("PAGINATION_UNAVAILABLE: check the matching local volumes", file=sys.stderr)
         os.environ.update(
             LOCAL_ADMIN_REQUEST=request,
             REDIS_URL=f"redis://:{(CACHE / 'password').read_text()}@127.0.0.1:6379/0",

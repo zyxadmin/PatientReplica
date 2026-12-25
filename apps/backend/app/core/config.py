@@ -1,12 +1,33 @@
+import re
+from ipaddress import IPv4Network, IPv6Network
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from pydantic import Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import (
+    BeforeValidator,
+    Field,
+    SecretStr,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
+
+
+def _cidr(value: object) -> object:
+    if isinstance(value, (IPv4Network, IPv6Network)):
+        return value
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9A-Fa-f:.]+/[0-9]{1,3}", value):
+        raise ValueError("Expected a CIDR string")
+    return value
+
+
+ProtectedNetworks = tuple[Annotated[IPv4Network | IPv6Network, BeforeValidator(_cidr)], ...]
+PROTECTED_NETWORKS = TypeAdapter(ProtectedNetworks)
 
 
 class DatabaseSettings(BaseSettings):
@@ -65,6 +86,19 @@ class DatabaseSettings(BaseSettings):
 
 
 class Settings(DatabaseSettings):
+    # Only None selects the legacy deployment. An invalid local path must fail closed.
+    literature_egress_socket: str | None = None
+    # Set by the deployment operator only after verifying the outbound firewall.
+    literature_egress_verified: bool = False
+    literature_cursor_key: SecretStr | None = None
+    # Automatic settings decoding treats JSON null as an absent variable.
+    literature_protected_networks: Annotated[ProtectedNetworks, NoDecode] = ()
+
+    @field_validator("literature_protected_networks", mode="before")
+    @classmethod
+    def parse_networks(cls, value: object) -> object:
+        return PROTECTED_NETWORKS.validate_json(value) if isinstance(value, str) else value
+
     # Opaque request ID, never a credential. Set only by the local Compose launcher.
     local_admin_request: str = Field("", pattern=r"^(?:[0-9a-f]{32})?$")
     # Unset until the shared storage and worker are ready for real intake.

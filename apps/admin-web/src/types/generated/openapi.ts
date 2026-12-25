@@ -235,6 +235,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/literature-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询符合条件的文献数量 */
+        get: operations["count_literature"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature-diseases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按中文名和 ID 分页查询病种，含停用项 */
+        get: operations["list_literature_diseases"];
+        put?: never;
+        /** 新增病种和检索词 */
+        post: operations["create_literature_disease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature-diseases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 修改病种、检索词或启停状态
+         * @description 提交当前 version 和待修改字段。别名按语言分别替换，英文名可传 null 清空。
+         */
+        patch: operations["update_literature_disease"];
+        trace?: never;
+    };
+    "/api/v1/literature-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取可用数据源和病种检索词 */
+        get: operations["get_literature_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按条件查询一页原文元数据 */
+        get: operations["list_literature_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看数据源和当前版本最近测试状态 */
+        get: operations["list_literature_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 按版本更新数据源配置
+         * @description 只提交变更字段。更换 API 地址须另有启停权限，保存时自动停用。配置变更后须重新测试。
+         */
+        patch: operations["update_literature_source"];
+        trace?: never;
+    };
+    "/api/v1/literature-sources/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 启用或停用数据源
+         * @description 仅当前版本最近一次成功的测试在 15 分钟内允许启用。停用无需测试。
+         */
+        patch: operations["set_literature_source_status"];
+        trace?: never;
+    };
+    "/api/v1/literature-sources/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 测试已保存版本的连接
+         * @description 只以固定公开词 COPD 测试计数协议，不会启用数据源。仅最新测试有效。
+         */
+        post: operations["test_literature_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/login-captchas": {
         parameters: {
             query?: never;
@@ -1157,6 +1323,73 @@ export interface components {
             /** Status */
             status: number;
         };
+        /** Article */
+        Article: {
+            /** Abstract */
+            abstract: string | null;
+            /** Authors */
+            authors: string | null;
+            /**
+             * Date Precision
+             * @enum {string}
+             */
+            date_precision: "day" | "month" | "year" | "unknown";
+            /** Doi */
+            doi: string | null;
+            /** Host */
+            host: string;
+            /** Id */
+            id: string | null;
+            /** In Epmc */
+            in_epmc: boolean | null;
+            /** Journal */
+            journal: string | null;
+            /** Landing Url */
+            landing_url: string | null;
+            /** Language */
+            language: string | null;
+            /** License */
+            license: string | null;
+            /**
+             * License Verified
+             * @default false
+             * @constant
+             */
+            license_verified: false;
+            /** Missing Identifier */
+            missing_identifier: boolean;
+            /** Open Access */
+            open_access: boolean | null;
+            /**
+             * Platform
+             * @default europe_pmc
+             * @constant
+             */
+            platform: "europe_pmc";
+            /** Pmcid */
+            pmcid: string | null;
+            /** Pmid */
+            pmid: string | null;
+            /** Publication Date */
+            publication_date: string | null;
+            /** Publication Types */
+            publication_types: string[];
+            /** Publisher */
+            publisher: string | null;
+            /**
+             * Retraction Status
+             * @enum {string}
+             */
+            retraction_status: "not_marked" | "unknown";
+            /** Source */
+            source: string | null;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: number;
+            /** Title */
+            title: string | null;
+        };
         /** BatchDetail */
         BatchDetail: {
             /**
@@ -1264,6 +1497,47 @@ export interface components {
         };
         /** @enum {string} */
         BlockReason: "ACTIVE_TASK" | "VOIDED" | "NO_ACTION" | "STRUCTURE_ERROR" | "ORIGINAL_INVALID" | "RESOURCE_LIMIT" | "CONTENT_CONFLICT" | "NOT_READY";
+        /** Capabilities */
+        Capabilities: {
+            /**
+             * Languages
+             * @default [
+             *       "eng"
+             *     ]
+             */
+            languages: string[];
+            /**
+             * Licenses
+             * @default []
+             */
+            licenses: string[];
+            /**
+             * Page Sizes
+             * @default [
+             *       20,
+             *       50,
+             *       100
+             *     ]
+             */
+            page_sizes: number[];
+            /**
+             * Publication Types
+             * @default [
+             *       "Systematic Review",
+             *       "Meta-Analysis",
+             *       "Practice Guideline",
+             *       "Guideline"
+             *     ]
+             */
+            publication_types: string[];
+            /**
+             * Sources
+             * @default [
+             *       "MED"
+             *     ]
+             */
+            sources: string[];
+        };
         /** CaptchaImage */
         CaptchaImage: {
             /**
@@ -1281,6 +1555,44 @@ export interface components {
              * @description PNG 图像的 Base64 编码，不包含 data URI 前缀
              */
             image_base64: string;
+        };
+        /** ConfigChanges */
+        ConfigChanges: {
+            /**
+             * Api Base Url
+             * @description 公网 HTTPS 地址，只支持 443 端口及无参数的规范路径
+             */
+            api_base_url?: string;
+            /** Name */
+            name?: string;
+            /** Remark */
+            remark?: string;
+            /**
+             * Requests Per Second
+             * @description 当前每秒仅允许 1 次请求
+             */
+            requests_per_second?: number;
+            /** Timeout Seconds */
+            timeout_seconds?: number;
+            /**
+             * Website
+             * @description 公网 HTTPS 地址，只支持 443 端口及无参数的规范路径
+             */
+            website?: string;
+        };
+        /** ConnectionResult */
+        ConnectionResult: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Expires At */
+            expires_at: string | null;
+            /** Success */
+            success: boolean;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
         };
         /** CreatedAdmin */
         CreatedAdmin: {
@@ -1424,6 +1736,123 @@ export interface components {
             name?: string;
             /** Status */
             status?: number;
+            /** Version */
+            version: number;
+        };
+        /** DiseaseAliases */
+        DiseaseAliases: {
+            /** En */
+            en?: string[];
+            /** Zh */
+            zh?: string[];
+        };
+        /** DiseaseChange */
+        DiseaseChange: {
+            /** After Enabled */
+            after_enabled: boolean;
+            /** Aliases Changed */
+            aliases_changed: boolean;
+            /** Before Enabled */
+            before_enabled: boolean | null;
+            /** Id */
+            id: string;
+            /** Keywords Changed */
+            keywords_changed: boolean;
+            /** Name Changed */
+            name_changed: boolean;
+        };
+        /**
+         * DiseaseCreate
+         * @example {
+         *       "enabled": true,
+         *       "keywords": [
+         *         "sample disease"
+         *       ],
+         *       "name_zh": "示例疾病"
+         *     }
+         */
+        DiseaseCreate: {
+            aliases?: components["schemas"]["DiseaseAliases"];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Keywords
+             * @description 用于标题和摘要检索的公开医学短语，至少一个
+             */
+            keywords: string[];
+            /** Name En */
+            name_en?: string | null;
+            /** Name Zh */
+            name_zh: string;
+        };
+        /** DiseaseDetail */
+        DiseaseDetail: {
+            aliases: components["schemas"]["DiseaseAliases"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /** Keywords */
+            keywords: string[];
+            /** Name En */
+            name_en: string | null;
+            /** Name Zh */
+            name_zh: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string | null;
+            /** Version */
+            version: number;
+        };
+        /** DiseasePage */
+        DiseasePage: {
+            /** Items */
+            items: components["schemas"]["DiseaseDetail"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * DiseasePatch
+         * @example {
+         *       "aliases": {
+         *         "zh": [
+         *           "示例简称"
+         *         ]
+         *       },
+         *       "version": 1
+         *     }
+         * @example {
+         *       "enabled": false,
+         *       "version": 2
+         *     }
+         */
+        DiseasePatch: {
+            /** Aliases */
+            aliases?: components["schemas"]["DiseaseAliases"];
+            /** Enabled */
+            enabled?: boolean;
+            /** Keywords */
+            keywords?: string[];
+            /** Name En */
+            name_en?: string | null;
+            /** Name Zh */
+            name_zh?: string;
             /** Version */
             version: number;
         };
@@ -2008,6 +2437,7 @@ export interface components {
              */
             details: components["schemas"]["CreatedAdmin"] | components["schemas"]["FailureDetail"] | null;
             directory?: components["schemas"]["DirectoryChange"] | null;
+            disease?: components["schemas"]["DiseaseChange"] | null;
             /** Id */
             id: string;
             /** @description 机构操作提交时的身份与名称 */
@@ -2023,6 +2453,7 @@ export interface components {
             operator_name: string;
             /** Request Id */
             request_id: string;
+            source?: components["schemas"]["SourceChange"] | null;
             /** Success */
             success: boolean;
         };
@@ -2434,6 +2865,34 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PublicDisease */
+        PublicDisease: {
+            aliases: components["schemas"]["DiseaseAliases"];
+            /** Id */
+            id: string;
+            /** Keywords */
+            keywords: string[];
+            /** Name En */
+            name_en: string | null;
+            /** Name Zh */
+            name_zh: string;
+            /** Version */
+            version: number;
+        };
+        /** PublicSource */
+        PublicSource: {
+            capabilities: components["schemas"]["Capabilities"];
+            /** Host */
+            host: string;
+            /** Id */
+            id: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
         /** RawRow */
         RawRow: {
             /** Id */
@@ -2647,6 +3106,67 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SearchCount */
+        SearchCount: {
+            /** Disease Id */
+            disease_id: string | null;
+            /** Disease Version */
+            disease_version: number | null;
+            /** Effective Query */
+            effective_query: string;
+            /** Hit Count */
+            hit_count: number;
+            /** Host */
+            host: string;
+            /**
+             * Queried At
+             * Format: date-time
+             */
+            queried_at: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: number;
+        };
+        /** SearchOptions */
+        SearchOptions: {
+            /** Diseases */
+            diseases: components["schemas"]["PublicDisease"][];
+            /** Sources */
+            sources: components["schemas"]["PublicSource"][];
+        };
+        /** SearchPage */
+        SearchPage: {
+            /** Cursor Fingerprint */
+            cursor_fingerprint: string | null;
+            /** Cursor Repeated */
+            cursor_repeated: boolean;
+            /** Disease Id */
+            disease_id: string | null;
+            /** Disease Version */
+            disease_version: number | null;
+            /** Effective Query */
+            effective_query: string;
+            /** Hit Count */
+            hit_count: number;
+            /** Host */
+            host: string;
+            /** Items */
+            items: components["schemas"]["Article"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Queried At
+             * Format: date-time
+             */
+            queried_at: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: number;
+        };
         /** SheetDetail */
         SheetDetail: {
             /**
@@ -2744,6 +3264,135 @@ export interface components {
              * @description 已识别行数，扫描结束前可能不完整
              */
             total_rows: number;
+        };
+        /** SourceChange */
+        SourceChange: {
+            /** After Enabled */
+            after_enabled: boolean;
+            /** After Host */
+            after_host: string | null;
+            /** After Timeout */
+            after_timeout: number;
+            /** After Version */
+            after_version: number;
+            /** After Website */
+            after_website: string | null;
+            /** Api Changed */
+            api_changed: boolean;
+            /** Before Enabled */
+            before_enabled: boolean;
+            /** Before Host */
+            before_host: string | null;
+            /** Before Timeout */
+            before_timeout: number;
+            /** Before Version */
+            before_version: number;
+            /** Before Website */
+            before_website: string | null;
+            /** Id */
+            id: string;
+            /** Name Changed */
+            name_changed: boolean;
+            /** Remark Changed */
+            remark_changed: boolean;
+            /** Website Changed */
+            website_changed: boolean;
+        };
+        /** SourceConfig */
+        SourceConfig: {
+            /**
+             * Api Base Url
+             * @description 公网 HTTPS 地址，只支持 443 端口及无参数的规范路径
+             */
+            api_base_url: string;
+            /** Name */
+            name: string;
+            /** Remark */
+            remark: string;
+            /**
+             * Requests Per Second
+             * @description 当前每秒仅允许 1 次请求
+             */
+            requests_per_second: number;
+            /** Timeout Seconds */
+            timeout_seconds: number;
+            /**
+             * Website
+             * @description 公网 HTTPS 地址，只支持 443 端口及无参数的规范路径
+             */
+            website: string;
+        };
+        /** SourceDetail */
+        SourceDetail: {
+            config: components["schemas"]["SourceConfig"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /** @description 当前版本与目标最近完成的一次测试，缺失时不能启用 */
+            last_test: components["schemas"]["ConnectionResult"] | null;
+            /**
+             * Source Type
+             * @constant
+             */
+            source_type: "europe_pmc";
+            /**
+             * Test State
+             * @enum {string}
+             */
+            test_state: "unavailable" | "untested" | "pending" | "success" | "failed";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string | null;
+            /** Version */
+            version: number;
+        };
+        /** SourceEdit */
+        SourceEdit: {
+            /**
+             * @example {
+             *       "name": "示例来源",
+             *       "timeout_seconds": 10
+             *     }
+             */
+            config: components["schemas"]["ConfigChanges"];
+            /**
+             * Version
+             * @example 1
+             */
+            version: number;
+        };
+        /** SourceStatus */
+        SourceStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Version
+             * @example 1
+             */
+            version: number;
+        };
+        /** SourceVersion */
+        SourceVersion: {
+            /**
+             * Version
+             * @example 1
+             */
+            version: number;
+        };
+        /** Sources */
+        Sources: {
+            /** Items */
+            items: components["schemas"]["SourceDetail"][];
         };
         /** Success[AdminDetail] */
         Success_AdminDetail_: {
@@ -2849,6 +3498,19 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[ConnectionResult] */
+        Success_ConnectionResult_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["ConnectionResult"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[CreatedUser] */
         Success_CreatedUser_: {
             /**
@@ -2870,6 +3532,32 @@ export interface components {
              */
             code: "SUCCESS";
             data: components["schemas"]["DepartmentDetail"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[DiseaseDetail] */
+        Success_DiseaseDetail_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["DiseaseDetail"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[DiseasePage] */
+        Success_DiseasePage_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["DiseasePage"];
             /** Message */
             message: string;
             /** Request Id */
@@ -3187,6 +3875,45 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** Success[SearchCount] */
+        Success_SearchCount_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["SearchCount"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[SearchOptions] */
+        Success_SearchOptions_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["SearchOptions"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[SearchPage] */
+        Success_SearchPage_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["SearchPage"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** Success[SheetDetail] */
         Success_SheetDetail_: {
             /**
@@ -3195,6 +3922,32 @@ export interface components {
              */
             code: "SUCCESS";
             data: components["schemas"]["SheetDetail"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[SourceDetail] */
+        Success_SourceDetail_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["SourceDetail"];
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** Success[Sources] */
+        Success_Sources_: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "SUCCESS";
+            data: components["schemas"]["Sources"];
             /** Message */
             message: string;
             /** Request Id */
@@ -4711,6 +5464,928 @@ export interface operations {
             };
             /** @description 数据库暂时不可用 */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    count_literature: {
+        parameters: {
+            query: {
+                source_id: string;
+                source_version: number;
+                disease_id?: string | null;
+                disease_version?: number | null;
+                year_from?: number | null;
+                year_to?: number | null;
+                languages?: "eng"[];
+                publication_types?: ("Systematic Review" | "Meta-Analysis" | "Practice Guideline" | "Guideline")[];
+                sources?: "MED"[];
+                /** @description 尚未核实精确匹配，当前请省略许可条件 */
+                licenses?: string[];
+                open_access?: boolean;
+                in_epmc?: boolean;
+            };
+            header?: {
+                /** @description UTF-8 JSON 的无填充 base64url。temporary_terms 与病种二选一，extra_terms 可选，各为 1 到 5 个公开医学短语，每条最多 80 字。 */
+                "X-Literature-Terms"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_SearchCount_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无文献检索权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 数据源停用、配置已更新或分页凭据已失效 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 请求过于频繁 */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 来源响应无效、过大或含明确撤稿记录 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、数据源、分页配置、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 来源请求超时 */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_literature_diseases: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_DiseasePage_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问或写入来源、CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证或病种服务不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_literature_disease: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前会话的 csrf_token */
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiseaseCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_DiseaseDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问或写入来源、CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 病种名称已存在 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证或病种服务不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_literature_disease: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前会话的 csrf_token */
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiseasePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_DiseaseDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无权访问或写入来源、CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 病种不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 病种名称已存在或版本冲突，请刷新后核对 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证或病种服务不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_literature_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_SearchOptions_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无文献检索权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、数据源、分页配置、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_literature_results: {
+        parameters: {
+            query: {
+                source_id: string;
+                source_version: number;
+                disease_id?: string | null;
+                disease_version?: number | null;
+                year_from?: number | null;
+                year_to?: number | null;
+                languages?: "eng"[];
+                publication_types?: ("Systematic Review" | "Meta-Analysis" | "Practice Guideline" | "Guideline")[];
+                sources?: "MED"[];
+                /** @description 尚未核实精确匹配，当前请省略许可条件 */
+                licenses?: string[];
+                open_access?: boolean;
+                in_epmc?: boolean;
+                page_size?: 20 | 50 | 100;
+            };
+            header?: {
+                /** @description UTF-8 JSON 的无填充 base64url。temporary_terms 与病种二选一，extra_terms 可选，各为 1 到 5 个公开医学短语，每条最多 80 字。 */
+                "X-Literature-Terms"?: string;
+                /** @description 上一页的 next_cursor，首次请求省略，15 分钟内仅供原会话及同一条件使用。 */
+                "X-Literature-Cursor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_SearchPage_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 无文献检索权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 数据源停用、配置已更新或分页凭据已失效 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 请求过于频繁 */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 来源响应无效、过大或含明确撤稿记录 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、数据源、分页配置、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 来源请求超时 */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_literature_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_Sources_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 权限不足、来源或 CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、来源、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_literature_source: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_SourceDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 权限不足、来源或 CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 数据源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本冲突、测试已被替代或需重新测试 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、来源、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 解析、建连或读取超时 */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_literature_source_status: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceStatus"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_SourceDetail_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 权限不足、来源或 CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 数据源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本冲突、测试已被替代或需重新测试 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、来源、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_literature_source: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success_ConnectionResult_"];
+                };
+            };
+            /** @description 请重新登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 权限不足、来源或 CSRF 校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 数据源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本冲突、测试已被替代或需重新测试 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 请求过于频繁 */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 来源返回无效响应 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 认证、来源、限频或出口不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 解析、建连或读取超时 */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7301,6 +8976,62 @@ export interface operations {
                      *           ],
                      *           "key": "data_center",
                      *           "name": "数据中心"
+                     *         },
+                     *         {
+                     *           "children": [
+                     *             {
+                     *               "children": [
+                     *                 {
+                     *                   "code": "literature.search",
+                     *                   "name": "检索及查看文献",
+                     *                   "requires": []
+                     *                 },
+                     *                 {
+                     *                   "code": "literature.manage_diseases",
+                     *                   "name": "维护病种与关键词",
+                     *                   "requires": [
+                     *                     "literature.search"
+                     *                   ]
+                     *                 }
+                     *               ],
+                     *               "key": "literature",
+                     *               "name": "文献检索"
+                     *             },
+                     *             {
+                     *               "children": [
+                     *                 {
+                     *                   "code": "literature_sources.view",
+                     *                   "name": "查看数据源",
+                     *                   "requires": []
+                     *                 },
+                     *                 {
+                     *                   "code": "literature_sources.edit",
+                     *                   "name": "编辑数据源配置",
+                     *                   "requires": [
+                     *                     "literature_sources.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "literature_sources.test",
+                     *                   "name": "测试连接",
+                     *                   "requires": [
+                     *                     "literature_sources.view"
+                     *                   ]
+                     *                 },
+                     *                 {
+                     *                   "code": "literature_sources.change_status",
+                     *                   "name": "启用及停用数据源",
+                     *                   "requires": [
+                     *                     "literature_sources.view"
+                     *                   ]
+                     *                 }
+                     *               ],
+                     *               "key": "literature_sources",
+                     *               "name": "数据源管理"
+                     *             }
+                     *           ],
+                     *           "key": "knowledge",
+                     *           "name": "知识库管理"
                      *         }
                      *       ],
                      *       "message": "操作成功",

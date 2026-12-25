@@ -765,6 +765,8 @@ async def test_downgrade_protects_accepted_files(api, migrate):
         "user_departments",
         "user_roles",
         "role_permissions",
+        "literature_source",
+        "literature_disease",
     }
     async with api.db.connect() as db:
         assert set(await db.scalars(text("SHOW TABLES"))) == old_tables

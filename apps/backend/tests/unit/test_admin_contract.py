@@ -108,7 +108,21 @@ def test_protected_account_contract():
         sum(
             len(set(item) & {"get", "post", "patch", "put", "delete", "head", "options", "trace"})
             for path, item in paths.items()
-            if path not in log_paths and path not in institution_paths and path not in ods_paths
+            if path not in log_paths
+            and path not in institution_paths
+            and path not in ods_paths
+            and path
+            not in {
+                "/api/v1/literature-options",
+                "/api/v1/literature-counts",
+                "/api/v1/literature-results",
+                "/api/v1/literature-sources",
+                "/api/v1/literature-sources/{id}",
+                "/api/v1/literature-sources/{id}/test",
+                "/api/v1/literature-sources/{id}/status",
+                "/api/v1/literature-diseases",
+                "/api/v1/literature-diseases/{id}",
+            }
         )
         == 28
     )

@@ -171,6 +171,31 @@ services:
       retries: 3
       start_period: 15s
 
+  literature-egress:
+    image: ${COMPOSE_PROJECT_NAME}-literature-egress:local
+    build:
+      context: ./apps/backend
+      target: literature-egress
+    pull_policy: never
+    entrypoint: ["python"]
+    command: ["-m", "app.modules.literature.egress_server"]
+    user: "0:0"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m"]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    networks: [literature]
+    environment:
+      LITERATURE_PROTECTED_NETWORKS: ${LITERATURE_PROTECTED_NETWORKS:-[]}
+    volumes:
+      - literature-ipc:/run/literature
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.modules.literature.egress_server", "health"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+
   api:
     <<: *backend
     network_mode: service:mysql
@@ -179,6 +204,8 @@ services:
       ODS_STORAGE_ROOT: /var/lib/patient-replica/ods
       ODS_DISPATCH_ENABLED: "true"
       ODS_MAX_UPLOAD_BYTES: "268435456"
+      LITERATURE_EGRESS_SOCKET: /run/literature/egress.sock
+      LITERATURE_PROTECTED_NETWORKS: ${LITERATURE_PROTECTED_NETWORKS:-[]}
     depends_on:
       prepare: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -188,6 +215,8 @@ services:
       - api-keys:/run/keys
       - broker-auth:/run/broker:ro
       - cache-auth:/run/cache-auth:ro
+      - literature-ipc:/run/literature:ro
+      - literature-key:/run/literature-key
       - ods-originals:/var/lib/patient-replica/ods
     command: ["api"]
     healthcheck:
@@ -220,7 +249,12 @@ services:
       timeout: 4s
       retries: 6
 
+networks:
+  literature:
+
 volumes:
+  literature-ipc:
+  literature-key:
   ods-originals:
   mysql-data:
   broker-data:

@@ -60,7 +60,7 @@ def test_retry_event_extension():
 
     action = "ods.retry_failed_rows"
     expected = ACTIONS | {action: ("ods", "重试失败行")}
-    assert len(expected) == 30
+    assert len(expected) == 38
     assert {d.action: (d.module, d.name) for d in DEFINITIONS.values()} == expected
     assert DEFINITIONS[action].record_failure
     event = payload() | dict(action=action, details=None)

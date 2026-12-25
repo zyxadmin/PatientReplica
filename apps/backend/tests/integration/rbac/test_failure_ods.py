@@ -102,7 +102,7 @@ async def call(api, action, target=1, expected=None, headers=None):
 
 
 async def test_action_catalog():
-    assert len(DEFINITIONS) == 30
+    assert len(DEFINITIONS) == 38
     assert {k for k, v in DEFINITIONS.items() if not v.record_failure} == {
         "auth.login",
         "auth.logout",

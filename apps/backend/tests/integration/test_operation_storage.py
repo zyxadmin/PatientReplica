@@ -44,6 +44,8 @@ def test_upgrade_and_idempotence(mysql, tmp_path):
                     "user_departments",
                     "user_roles",
                     "role_permissions",
+                    "literature_disease",
+                    "literature_source",
                     "operation_logs",
                     "medical_institution",
                     "alembic_version",

@@ -5,7 +5,14 @@ import { useRoute } from 'vue-router'
 import { ElIcon } from 'element-plus'
 import { ArrowDown, Coin, Cpu, Collection, Setting, Monitor } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { systemGroup, sections, institutionsPath, odsPath } from '@/router/sections'
+import {
+  systemGroup,
+  sections,
+  institutionsPath,
+  odsPath,
+  sourcesPath,
+  literaturePath,
+} from '@/router/sections'
 import { useLayoutStore } from '@/stores/useLayoutStore'
 
 const props = defineProps<{ mobile?: boolean }>()
@@ -23,7 +30,9 @@ const visibleGroups = computed(() =>
             items: group.items.filter(
               (item) =>
                 (item.path === institutionsPath && auth.canVisitInstitutions) ||
-                (item.path === odsPath && auth.canViewOds),
+                (item.path === odsPath && auth.canViewOds) ||
+                (item.path === literaturePath && auth.canSearchLiterature) ||
+                (item.path === sourcesPath && auth.canViewSources),
             ),
           }))
           .filter((group) => group.items.length),

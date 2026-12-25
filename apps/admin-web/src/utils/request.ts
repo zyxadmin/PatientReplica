@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { operations } from '@/types/generated/openapi'
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/',
@@ -65,11 +66,45 @@ interface Options {
   method: 'get' | 'post' | 'patch' | 'put' | 'delete'
   path: string
   signal?: AbortSignal
+  timeout?: number
   csrf?: string
   idempotencyKey?: string
+  literature?: NonNullable<operations['list_literature_results']['parameters']['header']>
   odsPatient?: { 'X-ODS-Patient-No': string; 'X-ODS-File-Id'?: string }
   mapFailure?: (error: RequestError, body: unknown) => RequestError
   body?: unknown
+}
+function privateHeaders(options: Options) {
+  if (!options.literature) return {}
+  const terms = options.literature['X-Literature-Terms']
+  const cursor = options.literature['X-Literature-Cursor']
+  const route = options.path.split('?')[0]
+  const list = route === '/api/v1/literature-results'
+  const invalid = () => new RequestError('检索条件或分页凭据无效', 'INVALID_QUERY')
+  if (
+    options.method !== 'get' ||
+    options.odsPatient ||
+    options.body ||
+    options.csrf ||
+    options.idempotencyKey ||
+    (!list && route !== '/api/v1/literature-counts') ||
+    (terms !== undefined && !/^[a-zA-Z0-9_-]{1,3072}$/.test(terms)) ||
+    (cursor !== undefined && (!list || cursor.length > 4096 || !/^[a-zA-Z0-9_-]+=*$/.test(cursor)))
+  )
+    throw invalid()
+  const target = new URL(client.getUri({ url: options.path }), location.origin)
+  if (
+    target.origin !== location.origin ||
+    target.pathname !== route ||
+    target.hash ||
+    target.username ||
+    target.password
+  )
+    throw invalid()
+  return {
+    ...(terms ? { 'X-Literature-Terms': terms } : {}),
+    ...(cursor ? { 'X-Literature-Cursor': cursor } : {}),
+  }
 }
 async function send(options: Options) {
   const { method, path, body, signal, csrf } = options
@@ -85,10 +120,12 @@ async function send(options: Options) {
   return client
     .request<unknown>({
       url: path,
+      timeout: options.timeout,
       method,
       signal,
       data: body,
       headers: {
+        ...privateHeaders(options),
         ...(patient ? { 'X-ODS-Patient-No': patient['X-ODS-Patient-No'] } : {}),
         ...(patient?.['X-ODS-File-Id'] ? { 'X-ODS-File-Id': patient['X-ODS-File-Id'] } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),

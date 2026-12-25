@@ -248,7 +248,7 @@ def test_host_launch(private_dir, mysql, migrate, instance, rabbit):
     tmp_path = private_dir
     check_endpoint()
     migrate("upgrade", "head")
-    assert sql(mysql, "SELECT version_num FROM alembic_version") == "20261222_02"
+    assert sql(mysql, "SELECT version_num FROM alembic_version") == "20261224_01"
     password = generate_initial_password()
     sql(
         mysql,

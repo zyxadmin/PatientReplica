@@ -11,6 +11,9 @@ from app.modules.operation_logs import events
 from app.modules.operation_logs.recorder import Recorder
 
 _FIXED = {
+    "update_literature_source": events.SOURCE_UPDATE,
+    "test_literature_source": events.SOURCE_TEST,
+    "create_literature_disease": events.DISEASE_CREATE,
     "change_own_password": events.CHANGE_PASSWORD,
     "create_department": "departments.create",
     "delete_department": "departments.delete",
@@ -26,6 +29,8 @@ _FIXED = {
     "void_ods_import_batch": events.ODS_VOID_BATCH,
 }
 _STATUS = {
+    "set_literature_source_status": "literature_sources",
+    "update_literature_disease": "literature_diseases",
     "set_admin_user_status": "admin_users",
     "set_medical_institution_status": "medical_institutions",
     "update_department": "departments",
@@ -63,6 +68,14 @@ async def early_actions(request: Request, operation: str) -> tuple[str, ...]:
             actions.append(events.GRANT if data["is_admin"] else events.REVOKE)
         if "memberships" in data:
             actions.append(events.MEMBER)
+    elif operation == "set_literature_source_status":
+        if isinstance(data.get("enabled"), bool):
+            actions.append(events.SOURCE_ENABLE if data["enabled"] else events.SOURCE_DISABLE)
+    elif operation == "update_literature_disease":
+        if set(data) == {"version", "enabled"} and isinstance(data["enabled"], bool):
+            actions.append(events.DISEASE_ENABLE if data["enabled"] else events.DISEASE_DISABLE)
+        else:
+            actions.append(events.DISEASE_UPDATE)
     elif operation in _STATUS:
         module = _STATUS[operation]
         if module in ("departments", "roles") and {"name", "description"}.intersection(data):

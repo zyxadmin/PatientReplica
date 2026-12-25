@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.db.base import Base
 from app.db.mysql import create_engine
 from app.modules.admin_users import model as _admin_users  # noqa: F401
+from app.modules.literature import model as _literature  # noqa: F401
 from app.modules.medical_institutions import model as _medical_institutions  # noqa: F401
 from app.modules.ods import model as _ods  # noqa: F401
 from app.modules.operation_logs import model as _operation_logs  # noqa: F401

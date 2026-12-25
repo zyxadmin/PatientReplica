@@ -42,6 +42,16 @@ ADMIN = {
     "get_operation_log",
 }
 BUSINESS = {
+    "list_literature_sources",
+    "get_literature_options",
+    "count_literature",
+    "list_literature_results",
+    "update_literature_source",
+    "test_literature_source",
+    "set_literature_source_status",
+    "list_literature_diseases",
+    "create_literature_disease",
+    "update_literature_disease",
     "list_ods_institution_options",
     "preview_medical_institution_code",
     "create_medical_institution",

@@ -22,7 +22,7 @@ def failure(action, details):
 
 def test_failure_catalog():
     assert {a for a, d in DEFINITIONS.items() if d.record_failure} == ACTIONS.keys() - AUTH
-    assert len(ACTIONS) == 30
+    assert len(ACTIONS) == 38
 
 
 @pytest.mark.parametrize("action", sorted(ACTIONS.keys() - AUTH))
@@ -118,7 +118,7 @@ def test_detail_contract_reachable_from_exported_operation():
         for op in path.values()
         if isinstance(op, dict) and "operationId" in op
     ]
-    assert len(set(operations)) == len(operations) == 58
+    assert len(set(operations)) == len(operations) == 68
     root = doc["paths"]["/api/v1/operation-logs/{id}"]["get"]
     response = root["responses"]["200"]["content"]["application/json"]["schema"]
     detail = resolve(resolve(response)["properties"]["data"])

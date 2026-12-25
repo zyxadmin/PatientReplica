@@ -46,11 +46,57 @@ EXPECTED = [
 ]
 
 
+EXPECTED.append(
+    {
+        "key": "knowledge",
+        "name": "知识库管理",
+        "children": [
+            {
+                "key": "literature",
+                "name": "文献检索",
+                "children": [
+                    {"code": "literature.search", "name": "检索及查看文献", "requires": []},
+                    {
+                        "code": "literature.manage_diseases",
+                        "name": "维护病种与关键词",
+                        "requires": ["literature.search"],
+                    },
+                ],
+            },
+            {
+                "key": "literature_sources",
+                "name": "数据源管理",
+                "children": [
+                    {"code": "literature_sources.view", "name": "查看数据源", "requires": []},
+                    {
+                        "code": "literature_sources.edit",
+                        "name": "编辑数据源配置",
+                        "requires": ["literature_sources.view"],
+                    },
+                    {
+                        "code": "literature_sources.test",
+                        "name": "测试连接",
+                        "requires": ["literature_sources.view"],
+                    },
+                    {
+                        "code": "literature_sources.change_status",
+                        "name": "启用及停用数据源",
+                        "requires": ["literature_sources.view"],
+                    },
+                ],
+            },
+        ],
+    }
+)
+
+
 def test_tree_matches_navigation_and_catalog(monkeypatch):
     assert [menu.model_dump() for menu in directory.tree()] == EXPECTED
-    leaves = [item for module in EXPECTED[0]["children"] for item in module["children"]]
+    leaves = [
+        item for menu in EXPECTED for module in menu["children"] for item in module["children"]
+    ]
     codes = [leaf["code"] for leaf in leaves]
-    assert len(codes) == len(set(codes)) == 9
+    assert len(codes) == len(set(codes)) == 15
     assert set(codes) == CATALOG.codes == directory.checked(codes)
     assert CATALOG.effective(is_admin=True, grants={}) == set(codes)
     shuffled = replace(CATALOG, ordered=tuple(reversed(CATALOG.ordered)))
@@ -58,7 +104,10 @@ def test_tree_matches_navigation_and_catalog(monkeypatch):
     assert [menu.model_dump() for menu in directory.tree()] == EXPECTED
 
 
-@pytest.mark.parametrize("key", ["data_center", "medical_institutions", "ods"])
+@pytest.mark.parametrize(
+    "key",
+    ["data_center", "medical_institutions", "ods", "knowledge", "literature", "literature_sources"],
+)
 def test_parent_key_never_grants_access(key):
     with pytest.raises(ApplicationError) as exc:
         directory.checked([key, VIEW])

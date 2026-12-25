@@ -1,7 +1,7 @@
 """Only explicitly registered business actions may cross the broker boundary."""
 
 from dataclasses import dataclass
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -32,6 +32,37 @@ class CreatedAdmin(SafeModel):
     id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
     username: str = Field(pattern=r"^[a-z0-9_]{4,30}$")
     real_name: str = Field(min_length=1, max_length=50)
+
+
+_Host = Annotated[str, Field(max_length=253, pattern=r"^(?:[a-z0-9-]+\.)+[a-z]{2,63}$")]
+_Version = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
+
+
+class SourceChange(SafeModel):
+    id: AdminId
+    before_version: _Version
+    after_version: _Version
+    before_host: _Host | None
+    after_host: _Host | None
+    before_website: _Host | None
+    after_website: _Host | None
+    before_enabled: StrictBool
+    after_enabled: StrictBool
+    api_changed: StrictBool
+    website_changed: StrictBool
+    name_changed: StrictBool
+    remark_changed: StrictBool
+    before_timeout: int = Field(strict=True, ge=3, le=20)
+    after_timeout: int = Field(strict=True, ge=3, le=20)
+
+
+class DiseaseChange(SafeModel):
+    id: AdminId
+    before_enabled: StrictBool | None
+    after_enabled: StrictBool
+    keywords_changed: StrictBool
+    aliases_changed: StrictBool
+    name_changed: StrictBool
 
 
 class AccountChange(SafeModel):
@@ -78,7 +109,13 @@ class Definition:
     name: str
     detail_type: (
         type[
-            CreatedAdmin | AccountChange | InstitutionSnapshot | DirectoryChange | MembershipChange
+            CreatedAdmin
+            | AccountChange
+            | InstitutionSnapshot
+            | DirectoryChange
+            | MembershipChange
+            | DiseaseChange
+            | SourceChange
         ]
         | None
     ) = None
@@ -87,6 +124,8 @@ class Definition:
 
 # Never repurpose retired codes. Historical rows resolve through this catalog.
 MODULES = {
+    "literature_sources": "数据源管理",
+    "literature_diseases": "文献病种",
     "departments": "部门管理",
     "roles": "角色管理",
     "auth": "身份认证",
@@ -94,6 +133,14 @@ MODULES = {
     "medical_institutions": "医疗机构",
     "ods": "原始数据管理",
 }
+DISEASE_CREATE = "literature_diseases.create"
+DISEASE_UPDATE = "literature_diseases.update"
+DISEASE_ENABLE = "literature_diseases.enable"
+DISEASE_DISABLE = "literature_diseases.disable"
+SOURCE_UPDATE = "literature_sources.update"
+SOURCE_TEST = "literature_sources.test"
+SOURCE_ENABLE = "literature_sources.enable"
+SOURCE_DISABLE = "literature_sources.disable"
 ODS_CREATE_BATCH = "ods.create_import_batch"
 ODS_RESCAN_FILE = "ods.rescan_file"
 ODS_RETRY_FAILED_ROWS = "ods.retry_failed_rows"
@@ -125,6 +172,14 @@ def _catalog(*items: Definition) -> dict[str, Definition]:
 
 
 DEFINITIONS = _catalog(
+    Definition(SOURCE_UPDATE, "literature_sources", "编辑数据源配置", SourceChange, True),
+    Definition(SOURCE_TEST, "literature_sources", "测试连接", SourceChange, True),
+    Definition(SOURCE_ENABLE, "literature_sources", "启用数据源", SourceChange, True),
+    Definition(SOURCE_DISABLE, "literature_sources", "停用数据源", SourceChange, True),
+    Definition(DISEASE_CREATE, "literature_diseases", "新增病种", DiseaseChange, True),
+    Definition(DISEASE_UPDATE, "literature_diseases", "编辑病种", DiseaseChange, True),
+    Definition(DISEASE_ENABLE, "literature_diseases", "启用病种", DiseaseChange, True),
+    Definition(DISEASE_DISABLE, "literature_diseases", "停用病种", DiseaseChange, True),
     Definition(MEMBER, "admin_users", "调整账号归属", MembershipChange, True),
     Definition("departments.create", "departments", "创建部门", DirectoryChange, True),
     Definition("departments.update", "departments", "编辑部门", DirectoryChange, True),
@@ -186,7 +241,22 @@ _ROLE_EDIT = {"roles.update", "roles.enable", "roles.disable"}
 _INSTITUTION_EDIT = {INSTITUTION_UPDATE, INSTITUTION_ENABLE, INSTITUTION_DISABLE}
 _VOID = {ODS_VOID_FILE, ODS_VOID_BATCH}
 _REPROCESS = {ODS_RESCAN_FILE, ODS_RETRY_FAILED_ROWS}
+_DISEASE_EDIT = {DISEASE_UPDATE, DISEASE_ENABLE, DISEASE_DISABLE}
+_SOURCES = {SOURCE_UPDATE, SOURCE_TEST, SOURCE_ENABLE, SOURCE_DISABLE}
 _SPECIFIC = {
+    "SOURCE_NOT_FOUND": ("数据源不存在", _SOURCES),
+    "SOURCE_UNAVAILABLE": ("数据源服务暂不可用", _SOURCES),
+    "SOURCE_ADDRESS_INVALID": ("请使用可访问的公网 HTTPS 域名和规范路径", _SOURCES),
+    "SOURCE_STATE_UNAVAILABLE": ("测试记录或限频服务不可用", _SOURCES),
+    "SOURCE_EGRESS_DISABLED": ("服务端尚未确认出口隔离", _SOURCES),
+    "SOURCE_BAD_RESPONSE": ("来源返回无效或过大的响应", {SOURCE_TEST}),
+    "SOURCE_TIMEOUT": ("来源请求超时", {SOURCE_UPDATE, SOURCE_TEST}),
+    "SOURCE_RATE_LIMITED": ("来源请求过于频繁，请稍后重试", {SOURCE_TEST}),
+    "TEST_REQUIRED": ("请先对当前版本重新测试连接", {SOURCE_ENABLE}),
+    "TEST_SUPERSEDED": ("已有更新的连接测试，请刷新", {SOURCE_TEST}),
+    "DISEASE_NAME_CONFLICT": ("病种名称已存在", {DISEASE_CREATE, DISEASE_UPDATE}),
+    "DISEASE_NOT_FOUND": ("病种不存在", _DISEASE_EDIT),
+    "DISEASE_UNAVAILABLE": ("病种服务暂不可用", _DISEASE_EDIT | {DISEASE_CREATE}),
     "COMMON_RATE_LIMITED": ("请求过于频繁，请稍后重试", _REGISTER | {CHANGE_PASSWORD}),
     "CAPTCHA_INVALID": ("验证码无效，请刷新后重试", _REGISTER),
     "CURRENT_PASSWORD_INVALID": ("当前密码错误", {CHANGE_PASSWORD}),
@@ -203,7 +273,10 @@ _SPECIFIC = {
     "INVALID_ROLE": ("角色不存在、已停用、所属部门停用或不匹配", _REGISTER | _EDIT),
     "VERSION_CONFLICT": (
         "数据已更新，请刷新后重试",
-        (_ACCOUNT - {CREATE}) | (_DIRECTORY - {"departments.create", "roles.create"}),
+        (_ACCOUNT - {CREATE})
+        | (_DIRECTORY - {"departments.create", "roles.create"})
+        | _DISEASE_EDIT
+        | _SOURCES,
     ),
     "INVALID_PERMISSION": ("权限码重复或不存在", {"roles.create", "roles.update_permissions"}),
     "PERMISSION_REQUIRED": ("缺少前置权限", {"roles.create", "roles.update_permissions"}),
@@ -275,6 +348,8 @@ class Event(SafeModel):
         CreatedAdmin
         | AccountChange
         | InstitutionSnapshot
+        | DiseaseChange
+        | SourceChange
         | DirectoryChange
         | MembershipChange
         | FailureDetail
@@ -295,6 +370,30 @@ class Event(SafeModel):
             raise ValueError("Operation not enabled")
         if isinstance(self.details, FailureDetail):
             return self
+        if definition.detail_type is SourceChange:
+            if not self.success or not isinstance(self.details, SourceChange):
+                raise ValueError("Missing source snapshot or failure")
+            source = self.details
+            if source.after_version != source.before_version + int(self.action != SOURCE_TEST):
+                raise ValueError("Invalid source version")
+            if self.action in (SOURCE_ENABLE, SOURCE_DISABLE) and (
+                source.before_enabled == source.after_enabled
+                or source.after_enabled != (self.action == SOURCE_ENABLE)
+            ):
+                raise ValueError("Invalid source transition")
+            if source.api_changed and (self.action != SOURCE_UPDATE or source.after_enabled):
+                raise ValueError("Changed target must be disabled")
+        if definition.detail_type is DiseaseChange:
+            if not self.success or not isinstance(self.details, DiseaseChange):
+                raise ValueError("Missing disease change or failure reason")
+            change = self.details
+            if (self.action == DISEASE_CREATE) != (change.before_enabled is None):
+                raise ValueError("Invalid disease creation snapshot")
+            if self.action in (DISEASE_ENABLE, DISEASE_DISABLE) and (
+                change.after_enabled != (self.action == DISEASE_ENABLE)
+                or change.before_enabled == change.after_enabled
+            ):
+                raise ValueError("Invalid disease status snapshot")
         # Only the original management actions had failure messages before reasons existed.
         if not self.success and definition.detail_type in (None, InstitutionSnapshot):
             raise ValueError("Missing failure reason")

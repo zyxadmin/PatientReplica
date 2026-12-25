@@ -24,6 +24,12 @@ REQUIRES = {
     "ods.upload": ("ods.view",),
     "ods.reprocess": ("ods.view",),
     "ods.void": ("ods.view",),
+    "literature.search": (),
+    "literature.manage_diseases": ("literature.search",),
+    "literature_sources.view": (),
+    "literature_sources.edit": ("literature_sources.view",),
+    "literature_sources.test": ("literature_sources.view",),
+    "literature_sources.change_status": ("literature_sources.view",),
 }
 
 BASIC = {
@@ -96,6 +102,20 @@ DIRECTORY = {
 }
 
 
+LITERATURE = {
+    ("GET", "/literature-options"),
+    ("GET", "/literature-counts"),
+    ("GET", "/literature-results"),
+    ("GET", "/literature-sources"),
+    ("PATCH", "/literature-sources/{id}"),
+    ("POST", "/literature-sources/{id}/test"),
+    ("PATCH", "/literature-sources/{id}/status"),
+    ("GET", "/literature-diseases"),
+    ("POST", "/literature-diseases"),
+    ("PATCH", "/literature-diseases/{id}"),
+}
+
+
 def test_every_operation_classified():
     paths = main.create_app().openapi()["paths"]
     operations = {
@@ -110,14 +130,15 @@ def test_every_operation_classified():
         == sum(map(len, [BASIC, SYSTEM, READS, BUSINESS, ACCOUNT_WRITES, DIRECTORY]))
         == 58
     )
-    assert operations == {(verb, PREFIX + path) for verb, path in expected}
+    assert expected.isdisjoint(LITERATURE) and len(LITERATURE) == 10
+    assert operations == {(verb, PREFIX + path) for verb, path in expected | LITERATURE}
 
 
 def test_access_contract_and_denials():
     document = main.create_app().openapi()
     paths = document["paths"]
     missing = []
-    for verb, path in sorted(SYSTEM | READS | BUSINESS | ACCOUNT_WRITES | DIRECTORY):
+    for verb, path in sorted(SYSTEM | READS | BUSINESS | ACCOUNT_WRITES | DIRECTORY | LITERATURE):
         op = paths[PREFIX + path][verb.lower()]
         if (
             op.get("security") != [{"AdminSession": []}]

@@ -132,6 +132,99 @@ onMounted(load)
           </div>
         </dl>
       </section>
+      <section v-if="log.disease">
+        <h3>病种快照</h3>
+        <dl>
+          <div>
+            <dt>病种 ID</dt>
+            <dd>{{ log.disease.id }}</dd>
+          </div>
+          <div>
+            <dt>启停状态</dt>
+            <dd>
+              {{
+                log.disease.before_enabled === null
+                  ? '新增'
+                  : log.disease.before_enabled
+                    ? '已启用'
+                    : '已停用'
+              }}
+              → {{ log.disease.after_enabled ? '已启用' : '已停用' }}
+            </dd>
+          </div>
+          <div>
+            <dt>变更内容</dt>
+            <dd>
+              {{
+                [
+                  log.disease.name_changed && '名称',
+                  log.disease.aliases_changed && '别名',
+                  log.disease.keywords_changed && '检索词',
+                  log.disease.before_enabled !== log.disease.after_enabled && '启停状态',
+                ]
+                  .filter(Boolean)
+                  .join('、') || '无变化'
+              }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section v-if="log.source">
+        <h3>数据源快照</h3>
+        <dl>
+          <div>
+            <dt>数据源 ID</dt>
+            <dd>{{ log.source.id }}</dd>
+          </div>
+          <div>
+            <dt>配置版本</dt>
+            <dd>v{{ log.source.before_version }} → v{{ log.source.after_version }}</dd>
+          </div>
+          <div>
+            <dt>操作前 API 域名</dt>
+            <dd>{{ log.source.before_host ?? '未知' }}</dd>
+          </div>
+          <div>
+            <dt>操作后 API 域名</dt>
+            <dd>{{ log.source.after_host ?? '未知' }}</dd>
+          </div>
+          <div>
+            <dt>操作前官网域名</dt>
+            <dd>{{ log.source.before_website ?? '未知' }}</dd>
+          </div>
+          <div>
+            <dt>操作后官网域名</dt>
+            <dd>{{ log.source.after_website ?? '未知' }}</dd>
+          </div>
+          <div>
+            <dt>启停状态</dt>
+            <dd>
+              {{ log.source.before_enabled ? '已启用' : '已停用' }} →
+              {{ log.source.after_enabled ? '已启用' : '已停用' }}
+            </dd>
+          </div>
+          <div>
+            <dt>超时</dt>
+            <dd>{{ log.source.before_timeout }} 秒 → {{ log.source.after_timeout }} 秒</dd>
+          </div>
+          <div v-if="log.action === 'literature_sources.update'">
+            <dt>修改字段</dt>
+            <dd>
+              {{
+                [
+                  log.source.api_changed && 'API 基址',
+                  log.source.website_changed && '官网',
+                  log.source.name_changed && '名称',
+                  log.source.remark_changed && '备注',
+                  log.source.before_timeout !== log.source.after_timeout && '超时',
+                ]
+                  .filter(Boolean)
+                  .join('、') || '无'
+              }}
+            </dd>
+          </div>
+        </dl>
+      </section>
       <section v-if="log.directory">
         <h3>{{ log.module === 'roles' ? '角色' : '部门' }}变更</h3>
         <dl>
@@ -197,6 +290,8 @@ onMounted(load)
           log.success &&
           !createdAccount &&
           !log.account &&
+          !log.source &&
+          !log.disease &&
           !log.institution &&
           !log.directory &&
           !log.membership

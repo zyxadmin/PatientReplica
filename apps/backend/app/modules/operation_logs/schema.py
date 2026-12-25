@@ -17,9 +17,11 @@ from app.modules.operation_logs.events import (
     AccountChange,
     CreatedAdmin,
     DirectoryChange,
+    DiseaseChange,
     FailureDetail,
     InstitutionSnapshot,
     MembershipChange,
+    SourceChange,
 )
 
 
@@ -116,6 +118,8 @@ class LogDetail(LogRow):
     account: AccountChange | None = None
     membership: MembershipChange | None = None
     directory: DirectoryChange | None = None
+    disease: DiseaseChange | None = None
+    source: SourceChange | None = None
     institution: InstitutionSnapshot | None = Field(None, description="机构操作提交时的身份与名称")
 
 

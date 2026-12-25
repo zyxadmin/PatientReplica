@@ -2,11 +2,12 @@ from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 
+from app.modules.literature import permissions as literature
 from app.modules.medical_institutions import permissions as institutions
 from app.modules.ods import permissions as ods
 from app.modules.rbac.definition import Permission as Permission
 
-PERMISSIONS = (*institutions.PERMISSIONS, *ods.PERMISSIONS)
+PERMISSIONS = (*institutions.PERMISSIONS, *ods.PERMISSIONS, *literature.PERMISSIONS)
 
 
 @dataclass(frozen=True)

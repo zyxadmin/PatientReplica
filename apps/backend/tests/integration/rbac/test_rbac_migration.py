@@ -325,7 +325,9 @@ def test_identity_revision_revalidates_and_rolls_back(isolated, monkeypatch):
     scripts = ScriptDirectory.from_config(Config(INI))
     head = scripts.get_current_head()
     assert head and head != OLD, "S1 requires an identity revision after the schema"
-    schema = scripts.get_revision(head).down_revision
+    identity = scripts.get_revision(head).down_revision
+    assert identity == "20261222_02"
+    schema = scripts.get_revision(identity).down_revision
     assert schema and schema != OLD
     upgrade(schema, admin=22)
     assert TABLES <= {t for (t,) in sql(isolated, "SHOW TABLES")}

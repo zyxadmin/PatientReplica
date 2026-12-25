@@ -36,7 +36,7 @@ async def test_catalog(api):
     actions = response.json()["data"]
     expected = ACTIONS | {"ods.retry_failed_rows": ("ods", "重试失败行")}
     assert {a["action"]: (a["module"], a["name"]) for a in actions} == expected
-    assert len(actions) == 30 and all(a["module_name"] for a in actions)
+    assert len(actions) == 38 and all(a["module_name"] for a in actions)
 
 
 @pytest.mark.parametrize("committed", [True, False])

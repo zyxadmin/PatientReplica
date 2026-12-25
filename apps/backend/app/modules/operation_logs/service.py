@@ -16,9 +16,11 @@ from app.modules.operation_logs.events import (
     AccountChange,
     CreatedAdmin,
     DirectoryChange,
+    DiseaseChange,
     FailureDetail,
     InstitutionSnapshot,
     MembershipChange,
+    SourceChange,
     parse_details,
 )
 from app.modules.operation_logs.schema import (
@@ -118,6 +120,8 @@ class History:
             account=details if isinstance(details, AccountChange) else None,
             membership=details if isinstance(details, MembershipChange) else None,
             directory=details if isinstance(details, DirectoryChange) else None,
+            disease=details if isinstance(details, DiseaseChange) else None,
+            source=details if isinstance(details, SourceChange) else None,
             institution=details if isinstance(details, InstitutionSnapshot) else None,
         )
 

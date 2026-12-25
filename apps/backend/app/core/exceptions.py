@@ -31,7 +31,7 @@ def error_response(
     body = ErrorResponse(code=code, message=message, data=None, request_id=request.state.request_id)
     response = JSONResponse(body.model_dump(), status_code=status, headers=headers)
     # Include validation and unexpected errors on sensitive routes.
-    if {"authentication", "medical_institutions", "ods"}.intersection(
+    if {"authentication", "medical_institutions", "ods", "literature"}.intersection(
         getattr(request.scope.get("route"), "tags", ())
     ):
         response.headers["Cache-Control"] = "no-store"
@@ -60,6 +60,15 @@ def register_handlers(
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         await audit_body_error(request, _HTTP_ERRORS[422][0])
+        if "literature" in getattr(request.scope.get("route"), "tags", ()):
+            # Neither the rejected text nor arbitrary client-supplied field names are public.
+            if any(error["loc"][:2] == ("body", "keywords") for error in exc.errors()):
+                return error_response(
+                    request,
+                    422,
+                    _HTTP_ERRORS[422][0],
+                    "检索词须为 1 至 20 条公开医学短语，每条最多 80 字，不能含个人信息或查询语法",
+                )
         return error_response(request, 422, *_HTTP_ERRORS[422])
 
     @app.exception_handler(HTTPException)

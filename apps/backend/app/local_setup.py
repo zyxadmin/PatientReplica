@@ -17,6 +17,7 @@ from app.db.mysql import create_engine
 from app.db.session import session_factory
 from app.modules.admin_users import repository
 from app.modules.admin_users.bootstrap import require_local
+from app.modules.literature import model as _literature  # noqa: F401
 from app.modules.medical_institutions import model as _institutions  # noqa: F401
 from app.modules.ods.model import RawFile
 from app.modules.operation_logs import model as _logs  # noqa: F401

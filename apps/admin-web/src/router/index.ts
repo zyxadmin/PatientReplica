@@ -1,6 +1,14 @@
 import AccessState from '@/views/AccessState.vue'
 import { canVisit } from './access'
-import { systemGroup, institutionsPath, odsPath, upcomingRoutes } from './sections'
+import {
+  systemGroup,
+  institutionsPath,
+  odsPath,
+  upcomingRoutes,
+  basesPath,
+  literaturePath,
+  sourcesPath,
+} from './sections'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { createRouter, createWebHistory } from 'vue-router'
 
@@ -64,6 +72,23 @@ const router = createRouter({
       component: () => import('@/views/ods/index.vue'),
       meta: { title: '原始数据管理', section: '数据中心' },
     },
+    {
+      path: literaturePath,
+      name: 'literature',
+      component: () => import('@/views/literature/index.vue'),
+      meta: { title: '文献检索', section: '知识库管理' },
+    },
+    {
+      path: sourcesPath,
+      name: 'literature-sources',
+      component: () => import('@/views/literature-sources/index.vue'),
+      meta: { title: '数据源管理', section: '知识库管理' },
+    },
+    ...['/knowledge/documents', '/knowledge/retrieval'].map((path) => ({
+      path,
+      component: AccessState,
+      meta: { knowledgeBookmark: true },
+    })),
     ...upcomingRoutes,
     {
       path: '/:pathMatch(.*)*',
@@ -94,6 +119,13 @@ router.beforeEach(async (to, from) => {
   }
   if (!auth.user) return to.name === 'login' || { name: 'login' }
   if (to.name === 'health' || to.name === 'not-found') return true
+  // 旧书签必须先走本次权限刷新，不能在静态 redirect 中读取上次登录的权限。
+  if (to.meta.knowledgeBookmark) {
+    if (auth.isAdmin) return basesPath
+    if (auth.canSearchLiterature) return literaturePath
+    if (auth.canViewSources) return sourcesPath
+    return { name: auth.landing }
+  }
   if (to.name === 'access' && auth.landing === 'access') return true
   if (to.name === 'home' || to.name === 'login' || to.name === 'access' || !canVisit(to, auth))
     return { name: auth.landing }

@@ -29,3 +29,5 @@ def configure_logging(settings: Settings) -> None:
     logger.propagate = False
     # The server's default access log includes the unfiltered query string.
     logging.getLogger("uvicorn.access").disabled = True
+    # An upstream server may echo query text or credentials in response headers.
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
